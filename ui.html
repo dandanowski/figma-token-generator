@@ -1,0 +1,2522 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Primitive Token Generator</title>
+<style>
+  /*
+    Figma injects --figma-color-* custom properties on the iframe root when
+    figma.showUI() is called with { themeColors: true } (see code.js), and keeps
+    them in sync automatically as the user switches editor theme. We read those
+    first and only fall back to our own light/dark palettes (below) when running
+    outside Figma, e.g. in a plain browser preview.
+  */
+  :root {
+    --fallback-bg: #ffffff;
+    --fallback-panel: #f5f5f5;
+    --fallback-panel2: #ededed;
+    --fallback-border: #e0e0e0;
+    --fallback-border-strong: #c8c8c8;
+    --fallback-text: #1e1e1e;
+    --fallback-text-dim: #6e6e6e;
+    --fallback-text-tertiary: #9a9a9a;
+    --fallback-accent: #18a0fb;
+    --fallback-accent-hover: #0d8ee0;
+    --fallback-accent-on: #ffffff;
+    --fallback-accent-dim: #e5f4ff;
+    --fallback-amber: #a35a00;
+    --fallback-amber-bg: #fff1dc;
+    --fallback-green: #146c2e;
+    --fallback-green-bg: #e5f7ea;
+    --fallback-danger: #c0362c;
+    --fallback-danger-bg: #fde8e6;
+    --fallback-disabled-bg: #cfd3d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fallback-bg: #2c2c2c;
+      --fallback-panel: #383838;
+      --fallback-panel2: #434343;
+      --fallback-border: #4c4c4c;
+      --fallback-border-strong: #626262;
+      --fallback-text: #ffffff;
+      --fallback-text-dim: #b3b3b3;
+      --fallback-text-tertiary: #8c8c8c;
+      --fallback-accent: #0d8ee0;
+      --fallback-accent-hover: #0a7cc4;
+      --fallback-accent-on: #ffffff;
+      --fallback-accent-dim: #16324a;
+      --fallback-amber: #e9a565;
+      --fallback-amber-bg: #4a3414;
+      --fallback-green: #6fce97;
+      --fallback-green-bg: #123822;
+      --fallback-danger: #f38884;
+      --fallback-danger-bg: #4a1f1c;
+      --fallback-disabled-bg: #545454;
+    }
+  }
+  :root {
+    --bg: var(--figma-color-bg, var(--fallback-bg));
+    --panel: var(--figma-color-bg-secondary, var(--fallback-panel));
+    --panel2: var(--figma-color-bg-hover, var(--fallback-panel2));
+    --border: var(--figma-color-border, var(--fallback-border));
+    --border-strong: var(--figma-color-border-strong, var(--fallback-border-strong));
+    --text: var(--figma-color-text, var(--fallback-text));
+    --text-dim: var(--figma-color-text-secondary, var(--fallback-text-dim));
+    --text-tertiary: var(--figma-color-text-tertiary, var(--fallback-text-tertiary));
+    --accent: var(--figma-color-bg-brand, var(--fallback-accent));
+    --accent-text: var(--figma-color-text-brand, var(--fallback-accent));
+    --accent-hover: var(--figma-color-bg-brand-hover, var(--fallback-accent-hover));
+    --accent-on: var(--figma-color-text-onbrand, var(--fallback-accent-on));
+    --accent-dim: var(--figma-color-bg-brand-tertiary, var(--fallback-accent-dim));
+    --amber: var(--figma-color-text-warning, var(--fallback-amber));
+    --amber-bg: var(--figma-color-bg-warning-secondary, var(--fallback-amber-bg));
+    --green: var(--figma-color-text-success, var(--fallback-green));
+    --green-bg: var(--figma-color-bg-success-secondary, var(--fallback-green-bg));
+    --danger: var(--figma-color-text-danger, var(--fallback-danger));
+    --danger-bg: var(--figma-color-bg-danger-secondary, var(--fallback-danger-bg));
+    --disabled-bg: var(--figma-color-bg-disabled, var(--fallback-disabled-bg));
+    color-scheme: light dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    color: var(--text);
+    background: var(--bg);
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  .tabbar {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    flex: none;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px 4px;
+    text-align: center;
+    background: none;
+    border: none;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .tab:hover { background: var(--panel); }
+  .tab.active { color: var(--accent-text); border-bottom-color: var(--accent-text); }
+  .subtabbar { display: flex; gap: 4px; margin-bottom: 10px; }
+  .subtab {
+    padding: 5px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .subtab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+  .scroll { flex: 1; overflow-y: auto; padding: 12px; }
+  .panel[hidden] { display: none; }
+  .subpanel[hidden] { display: none; }
+  section { margin-bottom: 16px; }
+  h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row + .row { margin-top: 6px; }
+  label { font-size: 11px; color: var(--text-dim); }
+  input[type="text"], input[type="number"], select {
+    font: inherit;
+    padding: 5px 7px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus {
+    outline: none;
+    border-color: var(--accent-text);
+  }
+  input[type="color"] {
+    -webkit-appearance: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: none;
+    cursor: pointer;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+  button {
+    font: inherit;
+    padding: 6px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:hover { background: var(--panel); }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-on);
+    font-weight: 600;
+  }
+  button.primary:hover { background: var(--accent-hover); }
+  button.primary:disabled {
+    background: var(--disabled-bg);
+    border-color: var(--disabled-bg);
+    cursor: not-allowed;
+  }
+  button.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--accent-text);
+    padding: 4px 6px;
+  }
+  button.ghost:hover { background: var(--accent-dim); }
+  button.icon {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    font-size: 14px;
+  }
+  .ramp-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .ramp-card {
+    flex: none;
+    width: 92px;
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+    background: var(--panel);
+    cursor: pointer;
+  }
+  .ramp-card.active { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
+  .ramp-card-preview { display: flex; height: 20px; border-radius: 4px; overflow: hidden; margin-bottom: 4px; background: var(--panel2); }
+  .ramp-card-preview span { flex: 1; }
+  .ramp-card-name {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ramp-card-delete {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--panel2);
+    color: var(--text-dim);
+    font-size: 9px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .ramp-card-delete:hover { background: var(--danger-bg); color: var(--danger); }
+  .seed-list { display: flex; flex-direction: column; gap: 6px; }
+  .seed-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border-radius: 6px;
+    padding: 5px 6px;
+  }
+  .seed-item input[type="text"] { flex: 1; min-width: 0; }
+  .seed-item .hex-input { width: 80px; flex: none; text-transform: uppercase; }
+  .endpoints { display: flex; gap: 16px; }
+  .endpoint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel);
+    border-radius: 6px;
+    padding: 6px 8px;
+    flex: 1;
+  }
+  .endpoint .meta { display: flex; flex-direction: column; }
+  .endpoint .meta .label { font-size: 10px; color: var(--text-dim); }
+  .endpoint .meta .hex { font-family: ui-monospace, monospace; font-size: 11px; }
+  .swatch-row {
+    display: flex;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .swatch {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 76px;
+    cursor: default;
+  }
+  .swatch .badge {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    right: 4px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 700;
+  }
+  .swatch .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .swatch .stop-footer {
+    background: rgba(255,255,255,0.9);
+    padding: 3px 4px;
+    font-size: 9px;
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .swatch .stop-label { font-weight: 700; }
+  .swatch .stop-hex { font-family: ui-monospace, monospace; color: var(--text-dim); }
+  .anchor-controls { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .anchor-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    background: var(--panel);
+    border-radius: 6px;
+    padding: 4px 6px;
+  }
+  .anchor-row .swatch-chip {
+    width: 14px; height: 14px; border-radius: 3px; flex: none; border: 1px solid var(--border);
+  }
+  .anchor-row .name { flex: 1; }
+  .pill { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 20px; }
+  .pill.exact { background: var(--green-bg); color: var(--green); }
+  .pill.adjusted { background: var(--amber-bg); color: var(--amber); }
+  .anchor-row select { padding: 3px 4px; font-size: 10px; }
+  canvas.curve-canvas {
+    width: 100%;
+    height: 140px;
+    display: block;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    touch-action: none;
+  }
+  .curve-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  .naming-preview { font-family: ui-monospace, monospace; font-size: 10px; color: var(--text-dim); margin-top: 4px; }
+  .footer {
+    border-top: 1px solid var(--border);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg);
+    flex: none;
+  }
+  .footer-top-row { display: flex; gap: 8px; align-items: center; }
+  .footer-top-row select { flex: 1; min-width: 0; }
+  .footer-top-row button { flex: none; white-space: nowrap; }
+  .canvas-checkbox-row { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-dim); }
+  .canvas-checkbox-row input[type="checkbox"] { width: auto; margin: 0; }
+  .canvas-checkbox-row label { cursor: pointer; }
+  .dest-row { display: flex; gap: 6px; align-items: center; }
+  .dest-row select, .dest-row input[type="text"] { flex: 1; }
+  .generate-from-row { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+  .generate-from-row .hint { margin-top: 0; }
+  .refresh-btn {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-dim);
+    font-size: 13px;
+    line-height: 1;
+  }
+  .refresh-btn:hover { background: var(--panel); color: var(--text); }
+  .refresh-btn.spinning { animation: refresh-spin 0.6s linear; }
+  @keyframes refresh-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .collision-box {
+    border: 1px solid var(--danger);
+    background: var(--danger-bg);
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 10px;
+  }
+  .collision-box .names { font-family: ui-monospace, monospace; margin: 6px 0; max-height: 60px; overflow-y: auto; }
+  .collision-box .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .status { font-size: 10px; padding: 6px 8px; border-radius: 6px; }
+  .status.success { background: var(--green-bg); color: var(--green); }
+  .status.error { background: var(--danger-bg); color: var(--danger); }
+  .hint { font-size: 10px; color: var(--text-dim); margin-top: 4px; }
+  table.token-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  table.token-table th {
+    text-align: left;
+    color: var(--text-dim);
+    font-weight: 600;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--border);
+    font-size: 9.5px;
+    text-transform: uppercase;
+  }
+  table.token-table td { padding: 4px 6px; border-bottom: 1px solid var(--panel); vertical-align: middle; }
+  table.token-table input[type="number"] { width: 60px; padding: 3px 5px; }
+  table.token-table input[type="text"] { padding: 3px 5px; }
+  .swatch-preview-box {
+    width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--border); flex: none;
+  }
+  .radius-preview-box {
+    width: 28px; height: 28px; background: var(--accent); flex: none;
+  }
+  .fam-row { display: flex; gap: 8px; align-items: flex-start; background: var(--panel); border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+  .fam-row .fam-field { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .fam-preview { padding: 10px; border: 1px solid var(--border); border-radius: 6px; margin-top: 4px; }
+  .elevation-card-row { display: flex; gap: 10px; padding: 16px 8px; overflow-x: auto; background: var(--panel); border-radius: 8px; }
+  .elevation-card {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    font-size: 9px;
+    color: var(--text-dim);
+    padding-bottom: 4px;
+  }
+  .elevation-table td, .elevation-table th { white-space: nowrap; }
+  .elevation-table .layer-label { font-weight: 600; color: var(--text-dim); }
+  .note { font-size: 10px; color: var(--text-dim); background: var(--panel); border-radius: 6px; padding: 6px 8px; }
+  .credits {
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+  .credits a { color: var(--accent-text); text-decoration: none; }
+  .credits a:hover { text-decoration: underline; }
+  details.advanced {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    margin-bottom: 16px;
+    padding: 0 14px;
+  }
+  details.advanced[open] { padding-bottom: 16px; }
+  details.advanced summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  details.advanced summary::-webkit-details-marker { display: none; }
+  details.advanced summary::after {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-left: 8px;
+    border-right: 1.5px solid var(--text-dim);
+    border-bottom: 1.5px solid var(--text-dim);
+    transform: rotate(-45deg);
+    transition: transform 0.15s ease;
+  }
+  details.advanced[open] summary::after { transform: rotate(45deg); }
+  details.advanced section:last-child { margin-bottom: 0; }
+  details.advanced .adv-section-header {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: none;
+    letter-spacing: 0;
+    margin: 0 0 8px;
+  }
+  .adv-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--figma-color-bg, var(--bg));
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  details.advanced .adv-field:last-child { margin-bottom: 0; }
+  .adv-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--figma-color-text-secondary, #888);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .adv-hint {
+    font-size: 10px;
+    color: var(--figma-color-text-tertiary, #aaa);
+    margin-top: 2px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="tabbar">
+    <button class="tab" data-tab="guide" title="Start">Start</button>
+    <button class="tab active" data-tab="color">Color</button>
+    <button class="tab" data-tab="typography">Typography</button>
+    <button class="tab" data-tab="spacing">Spacing</button>
+    <button class="tab" data-tab="radius">Radius</button>
+    <button class="tab" data-tab="elevation">Elevation</button>
+    <button class="tab" data-tab="reference" title="Reference">?</button>
+  </div>
+
+  <div class="scroll">
+
+    <!-- ===================== GUIDE ===================== -->
+    <div class="panel" id="panel-guide" hidden>
+      <section>
+        <h2>What this plugin does</h2>
+        <p style="margin:0; line-height:1.5;">Primitive Token Generator creates the base layer of your design token system &mdash; color ramps, type scales, spacing, radius, and elevation &mdash; and exports them as Figma variables.</p>
+      </section>
+
+      <section>
+        <h2>How to use it</h2>
+        <ol style="margin:0; padding-left:16px; line-height:1.6;">
+          <li>Go to each tab, set your seed values, and generate a preview</li>
+          <li>Use Advanced settings to fine-tune curves and scale ratios</li>
+          <li>In the footer, choose a collection (new or existing) and export</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>Tab overview</h2>
+        <div class="seed-list">
+          <div class="seed-item"><span><strong>Color</strong> &mdash; Generate color ramps from seed colors using OKLCH</span></div>
+          <div class="seed-item"><span><strong>Typography</strong> &mdash; Font families, size scale, and line heights</span></div>
+          <div class="seed-item"><span><strong>Spacing</strong> &mdash; Base unit &times; scale for layout spacing</span></div>
+          <div class="seed-item"><span><strong>Radius</strong> &mdash; Corner radius ramp from subtle to full pill</span></div>
+          <div class="seed-item"><span><strong>Elevation</strong> &mdash; Shadow depth levels as Figma effect styles</span></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ===================== COLOR ===================== -->
+    <div class="panel" id="panel-color">
+      <section>
+        <h2>Ramps</h2>
+        <div class="ramp-list" id="rampList"></div>
+        <div class="row" style="margin-top:6px;">
+          <button id="newRampBtn">+ New ramp</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Seed colors</h2>
+        <div class="seed-list" id="seedList"></div>
+        <div class="row" style="margin-top:6px;">
+          <button id="addSeedBtn">+ Add seed color</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Naming</h2>
+        <div class="row"><input type="text" id="colorNamingTemplate" value="color/{name}/{stop}" style="flex:1;" /></div>
+        <div class="naming-preview" id="colorNamingPreview"></div>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced settings</summary>
+
+        <div class="adv-field">
+          <label class="adv-label">Ramp endpoints</label>
+          <div class="endpoints">
+            <div class="endpoint">
+              <input type="color" id="lightPicker" />
+              <div class="meta"><span class="label">Stop 0 (light)</span><span class="hex" id="lightHex">#FAFAFA</span></div>
+            </div>
+            <div class="endpoint">
+              <input type="color" id="darkPicker" />
+              <div class="meta"><span class="label">Stop 1000 (dark)</span><span class="hex" id="darkHex">#1A1A1A</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="adv-field">
+          <label class="adv-label" for="colorStopCount">Stop count</label>
+          <input type="number" id="colorStopCount" min="3" max="21" value="11" style="width:56px;" />
+          <span class="adv-hint">Evenly spaced 0&ndash;1000</span>
+        </div>
+
+        <div class="adv-field">
+          <label class="adv-label">Seed placement</label>
+          <div class="anchor-controls" id="anchorControls"></div>
+        </div>
+
+        <div class="adv-field">
+          <label class="adv-label">Curve shape</label>
+          <canvas class="curve-canvas" id="colorCurveCanvas" width="440" height="140"></canvas>
+          <div class="curve-actions">
+            <span class="adv-hint">Drag the handles to reshape lightness distribution.</span>
+            <button class="ghost" id="colorResetCurveBtn">Reset to suggested</button>
+          </div>
+        </div>
+      </details>
+
+      <section>
+        <button class="primary" id="colorGenerateBtn" style="width:100%;">Generate ramp</button>
+      </section>
+
+      <section>
+        <h2>Preview</h2>
+        <div class="swatch-row" id="swatchRow"></div>
+      </section>
+    </div>
+
+    <!-- ===================== TYPOGRAPHY ===================== -->
+    <div class="panel" id="panel-typography" hidden>
+      <div class="subtabbar">
+        <button class="subtab active" data-subtab="family">Font Family</button>
+        <button class="subtab" data-subtab="size">Font Size</button>
+        <button class="subtab" data-subtab="lineheight">Line Height</button>
+      </div>
+
+      <div class="subpanel" id="sub-family">
+        <section>
+          <h2>Font family slots</h2>
+          <div id="famRows"></div>
+          <button class="ghost" id="famAddBtn">+ Add font family</button>
+          <datalist id="figmaFontList"></datalist>
+        </section>
+      </div>
+
+      <div class="subpanel" id="sub-size" hidden>
+        <section>
+          <h2>Base &amp; scale</h2>
+          <div class="row">
+            <label>Base size (px)</label>
+            <input type="number" id="fsBase" value="16" min="4" style="width:64px;" />
+          </div>
+        </section>
+
+        <details class="advanced">
+          <summary>Advanced settings</summary>
+
+          <div class="adv-field">
+            <label class="adv-label" for="fsBaseAnchor">Anchors to</label>
+            <select id="fsBaseAnchor" style="width:96px;"></select>
+          </div>
+
+          <div class="adv-field">
+            <label class="adv-label" for="fsLowerRatioPreset">Lower scale</label>
+            <div class="row">
+              <select id="fsLowerRatioPreset">
+                <option value="1.125" selected>Minor Second — 1.125</option>
+                <option value="1.2">Minor Third — 1.200</option>
+                <option value="1.25">Major Third — 1.250</option>
+                <option value="1.333">Perfect Fourth — 1.333</option>
+                <option value="1.414">Augmented Fourth — 1.414</option>
+                <option value="1.5">Perfect Fifth — 1.500</option>
+                <option value="custom">Custom&hellip;</option>
+              </select>
+              <input type="number" id="fsLowerCustomRatio" value="1.125" step="0.001" style="width:64px; display:none;" />
+            </div>
+          </div>
+
+          <div class="adv-field">
+            <label class="adv-label" for="fsUpperRatioPreset">Upper scale</label>
+            <div class="row">
+              <select id="fsUpperRatioPreset">
+                <option value="1.125">Minor Second — 1.125</option>
+                <option value="1.2">Minor Third — 1.200</option>
+                <option value="1.25">Major Third — 1.250</option>
+                <option value="1.333" selected>Perfect Fourth — 1.333</option>
+                <option value="1.414">Augmented Fourth — 1.414</option>
+                <option value="1.5">Perfect Fifth — 1.500</option>
+                <option value="custom">Custom&hellip;</option>
+              </select>
+              <input type="number" id="fsUpperCustomRatio" value="1.333" step="0.001" style="width:64px; display:none;" />
+            </div>
+          </div>
+
+          <div class="adv-field">
+            <label class="adv-label" for="fsCount">Stop count</label>
+            <input type="number" id="fsCount" value="9" min="3" max="15" style="width:56px;" />
+          </div>
+
+          <div class="adv-field">
+            <label class="adv-label">Curve shape</label>
+            <canvas class="curve-canvas" id="fsCurveCanvas" width="440" height="140"></canvas>
+            <div class="curve-actions">
+              <span class="adv-hint">Drag to bend the modular scale.</span>
+              <button class="ghost" id="fsResetCurveBtn">Reset to linear</button>
+            </div>
+          </div>
+        </details>
+
+        <section>
+          <h2>Values &amp; naming</h2>
+          <div class="row"><input type="text" id="fsNamingTemplate" value="font/font-size/{stop}" style="flex:1;" /></div>
+          <table class="token-table" id="fsTable"></table>
+        </section>
+
+        <section>
+          <button class="primary" id="fsGenerateBtn" style="width:100%;">Generate scale</button>
+        </section>
+
+        <section>
+          <h2>Preview</h2>
+          <div class="swatch-row" id="fsSwatchRow" style="border:none;"></div>
+        </section>
+      </div>
+
+      <div class="subpanel" id="sub-lineheight" hidden>
+        <section>
+          <h2>Base ratio</h2>
+          <div class="row">
+            <label>Base line-height</label>
+            <input type="number" id="lhBase" value="1.5" step="0.01" style="width:64px;" />
+          </div>
+        </section>
+
+        <details class="advanced">
+          <summary>Advanced settings</summary>
+
+          <div class="adv-field">
+            <label class="adv-label" for="lhSpread">Spread</label>
+            <input type="number" id="lhSpread" value="0.35" step="0.01" style="width:64px;" />
+          </div>
+
+          <div class="adv-field">
+            <label class="adv-label" for="lhUnit">Output unit</label>
+            <select id="lhUnit">
+              <option value="ratio" selected>Unitless ratio</option>
+              <option value="px">Pixels</option>
+            </select>
+            <span class="adv-hint">Uses the same stop count as Font Size.</span>
+          </div>
+
+          <div class="adv-field">
+            <label class="adv-label">Curve shape</label>
+            <canvas class="curve-canvas" id="lhCurveCanvas" width="440" height="140"></canvas>
+            <div class="curve-actions">
+              <span class="adv-hint">Larger text usually gets a tighter ratio.</span>
+              <button class="ghost" id="lhResetCurveBtn">Reset to linear</button>
+            </div>
+          </div>
+        </details>
+
+        <section>
+          <h2>Values &amp; naming</h2>
+          <div class="row"><input type="text" id="lhNamingTemplate" value="font/line-height/{stop}" style="flex:1;" /></div>
+          <table class="token-table" id="lhTable"></table>
+        </section>
+
+        <section>
+          <button class="primary" id="lhGenerateBtn" style="width:100%;">Generate line heights</button>
+        </section>
+      </div>
+    </div>
+
+    <!-- ===================== SPACING ===================== -->
+    <div class="panel" id="panel-spacing" hidden>
+      <section>
+        <h2>Base unit</h2>
+        <div class="row">
+          <label>Base unit (px)</label>
+          <input type="number" id="spBase" value="8" min="1" style="width:56px;" />
+        </div>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced settings</summary>
+
+        <div class="adv-field">
+          <label class="adv-label" for="spScaleType">Scale type</label>
+          <select id="spScaleType">
+            <option value="linear">Linear multiples</option>
+            <option value="geometric">Geometric (&times;2)</option>
+            <option value="hybrid" selected>T-shirt hybrid</option>
+          </select>
+        </div>
+
+        <div class="adv-field">
+          <label class="adv-label" for="spCount">Stop count</label>
+          <input type="number" id="spCount" value="9" min="3" max="15" style="width:56px;" />
+        </div>
+
+        <div class="adv-field">
+          <span class="adv-section-header">Values &amp; naming</span>
+          <div class="row"><input type="text" id="spNamingTemplate" value="spacing/{stop}" style="flex:1;" /></div>
+          <table class="token-table" id="spTable"></table>
+        </div>
+      </details>
+
+      <section>
+        <button class="primary" id="spGenerateBtn" style="width:100%;">Generate spacing scale</button>
+      </section>
+
+      <section>
+        <h2>Preview</h2>
+        <div class="swatch-row" id="spSwatchRow" style="border:none;"></div>
+      </section>
+    </div>
+
+    <!-- ===================== RADIUS ===================== -->
+    <div class="panel" id="panel-radius" hidden>
+      <section>
+        <h2>Base radius</h2>
+        <div class="row">
+          <label>Base radius (px)</label>
+          <input type="number" id="rdBase" value="4" min="1" style="width:56px;" />
+        </div>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced settings</summary>
+
+        <div class="adv-field">
+          <label class="adv-label" for="rdScaleType">Scale type</label>
+          <select id="rdScaleType">
+            <option value="linear">Linear multiples</option>
+            <option value="geometric" selected>Geometric (&times;2)</option>
+            <option value="hybrid">T-shirt hybrid</option>
+          </select>
+        </div>
+
+        <div class="adv-field">
+          <label class="adv-label" for="rdCount">Stop count</label>
+          <input type="number" id="rdCount" value="6" min="3" max="12" style="width:56px;" />
+        </div>
+
+        <div class="adv-field">
+          <label class="adv-label"><input type="checkbox" id="rdIncludeFull" checked style="width:auto; vertical-align:middle;" /> Include &ldquo;full&rdquo; (9999)</label>
+        </div>
+
+        <div class="adv-field">
+          <span class="adv-section-header">Values &amp; naming</span>
+          <div class="row"><input type="text" id="rdNamingTemplate" value="radius/{stop}" style="flex:1;" /></div>
+          <table class="token-table" id="rdTable"></table>
+        </div>
+      </details>
+
+      <section>
+        <button class="primary" id="rdGenerateBtn" style="width:100%;">Generate radius scale</button>
+      </section>
+
+      <section>
+        <h2>Preview</h2>
+        <div class="swatch-row" id="rdSwatchRow" style="border:none;"></div>
+      </section>
+    </div>
+
+    <!-- ===================== ELEVATION ===================== -->
+    <div class="panel" id="panel-elevation" hidden>
+      <section>
+        <h2>Levels</h2>
+        <div class="row">
+          <label>Level count</label>
+          <input type="number" id="elCount" value="5" min="2" max="9" style="width:56px;" />
+          <span class="hint">Level 0 is always flat (no shadow).</span>
+        </div>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced settings</summary>
+
+        <div class="adv-field">
+          <span class="adv-section-header">Shadow values &amp; naming</span>
+          <div class="row"><input type="text" id="elNamingTemplate" value="elevation/{level}" style="flex:1;" /></div>
+          <div style="overflow-x:auto;">
+            <table class="token-table elevation-table" id="elTable"></table>
+          </div>
+          <div class="note" style="margin-top:8px;">Figma variables don't support shadow effects, so elevation levels are exported as <strong>Effect Styles</strong> instead of variables.</div>
+        </div>
+      </details>
+
+      <section>
+        <button class="primary" id="elGenerateBtn" style="width:100%;">Generate elevation stack</button>
+      </section>
+
+      <section>
+        <h2>Preview</h2>
+        <div class="elevation-card-row" id="elCardRow"></div>
+      </section>
+    </div>
+
+    <!-- ===================== REFERENCE ===================== -->
+    <div class="panel" id="panel-reference" hidden>
+      <section>
+        <h2>Using existing collections</h2>
+        <div class="note">
+          The &ldquo;Generate canvas from existing collection&rdquo; button works with any local collection &mdash; not just ones created by this plugin. Variables are matched by name, so the collection must follow this naming convention:
+          <div class="seed-list" style="margin-top:8px;">
+            <div class="seed-item"><span><code>color/&lt;ramp&gt;/&lt;stop&gt;</code> &mdash; e.g. <code>color/blue/500</code></span></div>
+            <div class="seed-item"><span><code>font/font-size/&lt;stop&gt;</code> &mdash; e.g. <code>font/font-size/400</code></span></div>
+            <div class="seed-item"><span><code>font/line-height/&lt;stop&gt;</code> &mdash; e.g. <code>font/line-height/400</code></span></div>
+            <div class="seed-item"><span><code>spacing/&lt;stop&gt;</code> &mdash; e.g. <code>spacing/300</code></span></div>
+            <div class="seed-item"><span><code>radius/&lt;stop&gt;</code> &mdash; e.g. <code>radius/200</code></span></div>
+            <div class="seed-item"><span>Effect styles named <code>elevation/&lt;level&gt;</code> &mdash; e.g. <code>elevation/2</code></span></div>
+          </div>
+          <div style="margin-top:8px;">Variables that don&rsquo;t match these patterns are silently skipped. Collections using different naming structures (e.g. <code>Colors/Primary/Blue</code> or <code>--spacing-4</code>) won&rsquo;t generate canvas output.</div>
+        </div>
+      </section>
+
+      <section>
+        <h2>A note on the footer</h2>
+        <div class="note">The export footer is global &mdash; choose &ldquo;All&rdquo; to export everything at once, or select a specific token type.</div>
+      </section>
+
+      <div class="credits">Made by Dan Danowski &middot; <a href="https://dan.danow.ski" target="_blank" rel="noopener">dan.danow.ski</a></div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    <div id="collisionArea"></div>
+    <div class="footer-top-row">
+      <select id="exportScopeSelect">
+        <option value="all">All</option>
+        <option value="color">Color</option>
+        <option value="typography">Typography</option>
+        <option value="spacing">Spacing</option>
+        <option value="radius">Radius</option>
+        <option value="elevation">Elevation</option>
+      </select>
+      <button class="primary" id="exportBtn">Export to Figma</button>
+    </div>
+    <div class="canvas-checkbox-row">
+      <input type="checkbox" id="generateCanvasOnExport" />
+      <label for="generateCanvasOnExport">Generate canvas swatches</label>
+    </div>
+    <div class="dest-row">
+      <button type="button" class="refresh-btn" id="refreshCollectionsBtn" title="Refresh collection list">↻</button>
+      <select id="destSelect">
+        <option value="new">New collection</option>
+      </select>
+      <input type="text" id="newCollectionName" placeholder="Collection name" value="Primitive Tokens" />
+    </div>
+    <div class="generate-from-row">
+      <span class="hint">Or generate canvas swatches from an existing collection above (no export needed):</span>
+      <button id="generateFromCollectionBtn">Generate canvas from existing collection</button>
+    </div>
+    <div id="statusArea"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+
+  // ============================================================
+  // color math (sRGB <-> linear <-> OKLab <-> OKLCH)
+  // ============================================================
+
+  function clamp01(v) { return Math.min(1, Math.max(0, v)); }
+
+  // Canvas fillStyle/strokeStyle can't resolve CSS var() references, so
+  // curve editors read resolved theme colors through this each time they draw.
+  // That also means they redraw correctly after a Figma theme change.
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function hexToRgb(hex) {
+    const clean = hex.replace('#', '').trim();
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    return {
+      r: parseInt(full.substring(0, 2), 16),
+      g: parseInt(full.substring(2, 4), 16),
+      b: parseInt(full.substring(4, 6), 16),
+    };
+  }
+  function rgbToHex(r, g, b) {
+    const h = (n) => Math.round(clamp01(n) * 255).toString(16).padStart(2, '0');
+    return '#' + h(r / 255) + h(g / 255) + h(b / 255);
+  }
+  function srgbToLinear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function linearToSrgb(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(Math.max(c, 0), 1 / 2.4) - 0.055; }
+
+  function hexToOklch(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const lr = srgbToLinear(r / 255), lg = srgbToLinear(g / 255), lb = srgbToLinear(b / 255);
+    const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
+    const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
+    const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
+    const l_ = Math.cbrt(l), m_ = Math.cbrt(m), s_ = Math.cbrt(s);
+    const L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+    const A = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+    const B = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+    const C = Math.sqrt(A * A + B * B);
+    let H = Math.atan2(B, A) * 180 / Math.PI;
+    if (H < 0) H += 360;
+    return { L, C, H };
+  }
+  function oklchToHex(L, C, H) {
+    const hr = H * Math.PI / 180;
+    const A = C * Math.cos(hr), B = C * Math.sin(hr);
+    const l_ = L + 0.3963377774 * A + 0.2158037573 * B;
+    const m_ = L - 0.1055613458 * A - 0.0638541728 * B;
+    const s_ = L - 0.0894841775 * A - 1.2914855480 * B;
+    const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+    const lr = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    const lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+    return rgbToHex(linearToSrgb(lr) * 255, linearToSrgb(lg) * 255, linearToSrgb(lb) * 255);
+  }
+  function hueLerp(h1, h2, t) {
+    let diff = h2 - h1;
+    diff = ((diff + 180) % 360 + 360) % 360 - 180;
+    return (h1 + diff * t + 360) % 360;
+  }
+
+  // ============================================================
+  // cubic bezier easing (P0=0,0  P3=1,1)
+  // ============================================================
+
+  function bezierPoint(p1, p2, t) {
+    const mt = 1 - t;
+    const x = 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t;
+    const y = 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t;
+    return { x, y };
+  }
+  function bezierEase(p1, p2, x) {
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const pt = bezierPoint(p1, p2, t);
+      const dx = pt.x - x;
+      if (Math.abs(dx) < 1e-5) break;
+      const mt = 1 - t;
+      const dxdt = 3 * mt * mt * p1.x + 6 * mt * t * (p2.x - p1.x) + 3 * t * t * (1 - p2.x);
+      if (Math.abs(dxdt) < 1e-6) break;
+      t -= dx / dxdt;
+      t = Math.min(1, Math.max(0, t));
+    }
+    return bezierPoint(p1, p2, t).y;
+  }
+  function bezierInverse(p1, p2, y) {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2;
+      if (bezierEase(p1, p2, mid) < y) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  const IDENTITY_CURVE = { p1: { x: 1 / 3, y: 1 / 3 }, p2: { x: 2 / 3, y: 2 / 3 } };
+  function cloneCurve(c) { return { p1: { x: c.p1.x, y: c.p1.y }, p2: { x: c.p2.x, y: c.p2.y } }; }
+
+  // ============================================================
+  // reusable draggable bezier curve editor
+  // ============================================================
+
+  const allCurveEditors = [];
+
+  function createCurveEditor(canvas, opts) {
+    const ctx = canvas.getContext('2d');
+    let dragHandle = null;
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, rect.width) * 2;
+      canvas.height = Math.max(1, rect.height) * 2;
+    }
+    function toXY(p) {
+      const pad = 24 * 2;
+      const w = canvas.width - pad * 2, h = canvas.height - pad * 2;
+      return { x: pad + p.x * w, y: pad + (1 - p.y) * h };
+    }
+    function fromXY(x, y) {
+      const pad = 24 * 2;
+      const w = canvas.width - pad * 2, h = canvas.height - pad * 2;
+      return { x: clamp01((x - pad) / w), y: (y - pad) / h * -1 + 1 };
+    }
+    function draw() {
+      const curve = opts.getCurve();
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const gridColor = cssVar('--border');
+      const guideColor = cssVar('--border-strong');
+      const curveColor = cssVar('--accent-text');
+      const handleFill = cssVar('--bg');
+      const pointColors = {
+        exact: cssVar('--green'),
+        adjusted: cssVar('--amber'),
+        accent: curveColor,
+        neutral: cssVar('--text-tertiary'),
+      };
+
+      const p0 = toXY({ x: 0, y: 0 }), p3 = toXY({ x: 1, y: 1 });
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p0.x, p3.y, p3.x - p0.x, p0.y - p3.y);
+
+      const p1c = toXY(curve.p1), p2c = toXY(curve.p2);
+      ctx.strokeStyle = guideColor;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1c.x, p1c.y);
+      ctx.moveTo(p3.x, p3.y); ctx.lineTo(p2c.x, p2c.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = curveColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.bezierCurveTo(p1c.x, p1c.y, p2c.x, p2c.y, p3.x, p3.y);
+      ctx.stroke();
+
+      (opts.getPoints ? opts.getPoints() : []).forEach((pt) => {
+        const eased = bezierEase(curve.p1, curve.p2, pt.frac);
+        const xy = toXY({ x: pt.frac, y: eased });
+        ctx.fillStyle = pointColors[pt.kind] || pointColors.neutral;
+        ctx.beginPath();
+        ctx.arc(xy.x, xy.y, pt.big ? 6 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      [['p1', p1c], ['p2', p2c]].forEach(([, pt]) => {
+        ctx.fillStyle = handleFill;
+        ctx.strokeStyle = curveColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    }
+    function handleAt(x, y) {
+      const curve = opts.getCurve();
+      const p1c = toXY(curve.p1), p2c = toXY(curve.p2);
+      const d1 = Math.hypot(x - p1c.x, y - p1c.y), d2 = Math.hypot(x - p2c.x, y - p2c.y);
+      if (d1 < 20 && d1 <= d2) return 'p1';
+      if (d2 < 20) return 'p2';
+      return null;
+    }
+    function eventPos(evt) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: (evt.clientX - rect.left) * (canvas.width / rect.width), y: (evt.clientY - rect.top) * (canvas.height / rect.height) };
+    }
+
+    canvas.addEventListener('pointerdown', (evt) => {
+      const pos = eventPos(evt);
+      dragHandle = handleAt(pos.x, pos.y);
+      if (dragHandle) canvas.setPointerCapture(evt.pointerId);
+    });
+    canvas.addEventListener('pointermove', (evt) => {
+      if (!dragHandle) return;
+      const pos = eventPos(evt);
+      const p = fromXY(pos.x, pos.y);
+      const curve = opts.getCurve();
+      curve[dragHandle] = { x: clamp01(p.x), y: Math.min(1.6, Math.max(-0.6, p.y)) };
+      opts.setCurve(curve);
+      draw();
+      if (opts.onChange) opts.onChange();
+    });
+    window.addEventListener('pointerup', () => { dragHandle = null; });
+
+    const editor = { redraw: draw, resize };
+    allCurveEditors.push(editor);
+    return editor;
+  }
+
+  // ============================================================
+  // shared: naming template application
+  // ============================================================
+
+  function applyTemplate(tpl, replacements) {
+    let out = tpl;
+    Object.keys(replacements).forEach((k) => {
+      out = out.split('{' + k + '}').join(String(replacements[k]));
+    });
+    return out;
+  }
+
+  // ============================================================
+  // scale generators shared by Spacing / Radius
+  // ============================================================
+
+  const HYBRID_MULTIPLIERS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96];
+
+  function generateScaleValues(scaleType, base, count) {
+    const values = [];
+    for (let i = 0; i < count; i++) {
+      let v;
+      if (scaleType === 'linear') v = base * (i + 1);
+      else if (scaleType === 'geometric') v = base * Math.pow(2, i);
+      else v = base * (HYBRID_MULTIPLIERS[i] || (HYBRID_MULTIPLIERS[HYBRID_MULTIPLIERS.length - 1] + (i - HYBRID_MULTIPLIERS.length + 1) * 16));
+      values.push(Math.round(v));
+    }
+    return values;
+  }
+
+  // ============================================================
+  // messaging helpers to plugin sandbox
+  // ============================================================
+
+  function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+
+  // ============================================================
+  // tabs
+  // ============================================================
+
+  let fontFamiliesLoaded = false;
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach((p) => { p.hidden = true; });
+      btn.classList.add('active');
+      document.getElementById('panel-' + btn.dataset.tab).hidden = false;
+      refreshAllCurveEditors();
+      if (btn.dataset.tab === 'typography' && !fontFamiliesLoaded) {
+        post({ type: 'get-fonts' });
+      }
+      // Keep the footer's export scope in sync with whichever tab the user is
+      // looking at; they can still override it manually (e.g. pick "All").
+      const scopeOption = document.getElementById('exportScopeSelect');
+      if (scopeOption && [...scopeOption.options].some((o) => o.value === btn.dataset.tab)) {
+        scopeOption.value = btn.dataset.tab;
+      }
+    });
+  });
+  document.querySelectorAll('.subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.subtab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.subpanel').forEach((p) => { p.hidden = true; });
+      btn.classList.add('active');
+      document.getElementById('sub-' + btn.dataset.subtab).hidden = false;
+      refreshAllCurveEditors();
+    });
+  });
+
+  /* ================================================================
+     COLOR TAB
+     ================================================================ */
+
+  const ColorModule = (function () {
+    let seedIdCounter = 0;
+    let rampIdCounter = 0;
+    let ramps = [];        // ramps that have been generated at least once — this is the exported set
+    let activeRamp = null; // the ramp currently loaded into the editor; may not be in `ramps` yet
+
+    const palette = ['#3B82F6', '#F97316', '#10B981', '#A855F7', '#EF4444', '#EAB308'];
+
+    function createRamp() {
+      rampIdCounter += 1;
+      return {
+        id: 'ramp' + rampIdCounter,
+        seeds: [],
+        lightHex: '#FAFAFA',
+        darkHex: '#1A1A1A',
+        endpointsAreCustom: false,
+        stopCount: 11,
+        curve: { p1: { x: 0.42, y: 0.0 }, p2: { x: 0.58, y: 1.0 } },
+        curveIsCustom: false,
+        namingTemplate: 'color/{name}/{stop}',
+        ramp: [],
+        rampNamed: [],
+      };
+    }
+
+    function addSeed(ramp, hex, name) {
+      seedIdCounter += 1;
+      ramp.seeds.push({ id: 's' + seedIdCounter, hex: hex || '#3B82F6', name: name || 'color' + seedIdCounter, overrideStop: null });
+    }
+
+    function createDraftRamp() {
+      const ramp = createRamp();
+      addSeed(ramp, palette[ramps.length % palette.length], 'color' + (ramps.length + 1));
+      maybeSuggestEndpoints(ramp);
+      return ramp;
+    }
+
+    // Derive near-white / near-black endpoints that still carry the primary
+    // seed's hue, instead of flat neutral gray, so the ramp reads as one
+    // color family end to end. Math stays in OKLCH; only the final swatch
+    // hex is sRGB.
+    function suggestEndpointsForRamp(ramp) {
+      const primary = ramp.seeds[0];
+      if (!primary) return { lightHex: '#FAFAFA', darkHex: '#1A1A1A' };
+      const seed = hexToOklch(primary.hex);
+      return {
+        lightHex: oklchToHex(0.98, seed.C * 0.08, seed.H).toUpperCase(),
+        darkHex: oklchToHex(0.12, seed.C * 0.25, seed.H).toUpperCase(),
+      };
+    }
+
+    function maybeSuggestEndpoints(ramp) {
+      if (ramp.endpointsAreCustom) return;
+      const suggested = suggestEndpointsForRamp(ramp);
+      ramp.lightHex = suggested.lightHex;
+      ramp.darkHex = suggested.darkHex;
+      if (ramp === activeRamp) {
+        lightPicker.value = ramp.lightHex;
+        darkPicker.value = ramp.darkHex;
+        lightHexEl.textContent = ramp.lightHex;
+        darkHexEl.textContent = ramp.darkHex;
+      }
+    }
+
+    function rampLabel(ramp) {
+      return (ramp.seeds[0] && ramp.seeds[0].name) || 'ramp';
+    }
+
+    function stopLabels(ramp) {
+      const n = ramp.stopCount, labels = [];
+      for (let i = 0; i < n; i++) labels.push(Math.round((i * 1000 / (n - 1)) / 10) * 10);
+      return labels;
+    }
+
+    function suggestCurveFromSeeds(ramp) {
+      if (ramp.seeds.length === 0) return { p1: { x: 0.42, y: 0.0 }, p2: { x: 0.58, y: 1.0 } };
+      const light = hexToOklch(ramp.lightHex), dark = hexToOklch(ramp.darkHex);
+      const span = light.L - dark.L;
+      if (Math.abs(span) < 1e-6) return { p1: { x: 0.42, y: 0.0 }, p2: { x: 0.58, y: 1.0 } };
+      let sumY = 0;
+      ramp.seeds.forEach((seed) => { sumY += clamp01((light.L - hexToOklch(seed.hex).L) / span); });
+      const avgY = sumY / ramp.seeds.length;
+      const pull = (avgY - 0.5) * 0.35;
+      return { p1: { x: 0.42, y: clamp01(pull) }, p2: { x: 0.58, y: clamp01(1.0 + pull) } };
+    }
+
+    function computeRamp(ramp) {
+      const labels = stopLabels(ramp), n = labels.length;
+      const light = hexToOklch(ramp.lightHex), dark = hexToOklch(ramp.darkHex);
+      const span = light.L - dark.L;
+
+      function lightnessAt(fraction) {
+        const eased = span === 0 ? fraction : bezierEase(ramp.curve.p1, ramp.curve.p2, fraction);
+        return light.L - eased * span;
+      }
+      function idealFractionFor(seedL) {
+        if (Math.abs(span) < 1e-6) return 0.5;
+        return bezierInverse(ramp.curve.p1, ramp.curve.p2, clamp01((light.L - seedL) / span));
+      }
+
+      const taken = new Set();
+      const seedPlacement = {};
+      const seedsWithIdeal = ramp.seeds.map((seed) => {
+        const oklch = hexToOklch(seed.hex);
+        return { seed, oklch, idealIndex: idealFractionFor(oklch.L) * (n - 1) };
+      });
+
+      seedsWithIdeal.forEach((entry) => {
+        if (entry.seed.overrideStop !== null && entry.seed.overrideStop !== undefined) entry.assignedIndex = entry.seed.overrideStop;
+      });
+      seedsWithIdeal
+        .filter((e) => e.assignedIndex === undefined)
+        .sort((a, b) => Math.abs(a.idealIndex - Math.round(a.idealIndex)) - Math.abs(b.idealIndex - Math.round(b.idealIndex)))
+        .forEach((entry) => {
+          let best = Math.min(n - 1, Math.max(0, Math.round(entry.idealIndex)));
+          if (taken.has(best)) {
+            let offset = 1;
+            while (offset <= n) {
+              const down = best - offset, up = best + offset;
+              if (down >= 0 && !taken.has(down)) { best = down; break; }
+              if (up <= n - 1 && !taken.has(up)) { best = up; break; }
+              offset += 1;
+            }
+          }
+          entry.assignedIndex = best;
+        });
+      seedsWithIdeal.forEach((entry) => { taken.add(entry.assignedIndex); seedPlacement[entry.assignedIndex] = entry; });
+
+      const keyframes = [{ index: 0, L: light.L, C: light.C, H: light.H }];
+      seedsWithIdeal.slice().sort((a, b) => a.assignedIndex - b.assignedIndex).forEach((entry) => {
+        if (entry.assignedIndex === 0 || entry.assignedIndex === n - 1) return;
+        keyframes.push({ index: entry.assignedIndex, L: entry.oklch.L, C: entry.oklch.C, H: entry.oklch.H });
+      });
+      keyframes.push({ index: n - 1, L: dark.L, C: dark.C, H: dark.H });
+      keyframes.sort((a, b) => a.index - b.index);
+
+      const result = [];
+      for (let i = 0; i < n; i++) {
+        let kfA = keyframes[0], kfB = keyframes[keyframes.length - 1];
+        for (let k = 0; k < keyframes.length - 1; k++) {
+          if (i >= keyframes[k].index && i <= keyframes[k + 1].index) { kfA = keyframes[k]; kfB = keyframes[k + 1]; break; }
+        }
+        const placement = seedPlacement[i];
+        let L, C, H, hex;
+        if (placement) {
+          L = placement.oklch.L; C = placement.oklch.C; H = placement.oklch.H; hex = placement.seed.hex.toUpperCase();
+        } else {
+          const segFraction = kfB.index === kfA.index ? 0 : (i - kfA.index) / (kfB.index - kfA.index);
+          const globalFracA = kfA.index / (n - 1), globalFracB = kfB.index / (n - 1);
+          const globalFrac = globalFracA + (globalFracB - globalFracA) * segFraction;
+          L = lightnessAt(globalFrac);
+          C = kfA.C + (kfB.C - kfA.C) * segFraction;
+          H = hueLerp(kfA.H, kfB.H, segFraction);
+          hex = oklchToHex(L, C, H).toUpperCase();
+        }
+        let anchorInfo = null;
+        if (placement) {
+          const deltaStops = Math.abs(placement.idealIndex - i);
+          const isExact = (placement.seed.overrideStop === null || placement.seed.overrideStop === undefined) && deltaStops <= 0.5;
+          anchorInfo = { seedId: placement.seed.id, seedName: placement.seed.name, exact: isExact, deltaStops: Math.round(deltaStops * 10) / 10 };
+        }
+        result.push({ index: i, stop: labels[i], hex, oklch: { L, C, H }, anchor: anchorInfo });
+      }
+      return result;
+    }
+
+    // --- DOM ---
+    const rampListEl = document.getElementById('rampList');
+    const seedListEl = document.getElementById('seedList');
+    const swatchRowEl = document.getElementById('swatchRow');
+    const anchorControlsEl = document.getElementById('anchorControls');
+    const namingPreviewEl = document.getElementById('colorNamingPreview');
+    const lightPicker = document.getElementById('lightPicker');
+    const darkPicker = document.getElementById('darkPicker');
+    const lightHexEl = document.getElementById('lightHex');
+    const darkHexEl = document.getElementById('darkHex');
+    const stopCountInput = document.getElementById('colorStopCount');
+    const namingTemplateInput = document.getElementById('colorNamingTemplate');
+
+    function renderSeedList() {
+      seedListEl.innerHTML = '';
+      activeRamp.seeds.forEach((seed) => {
+        const row = document.createElement('div');
+        row.className = 'seed-item';
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color'; colorInput.value = seed.hex;
+        colorInput.addEventListener('input', () => {
+          seed.hex = colorInput.value; hexInput.value = colorInput.value.toUpperCase(); renderRampList();
+          if (activeRamp.seeds[0] === seed) maybeSuggestEndpoints(activeRamp);
+        });
+        const hexInput = document.createElement('input');
+        hexInput.type = 'text'; hexInput.className = 'hex-input'; hexInput.value = seed.hex.toUpperCase();
+        hexInput.addEventListener('change', () => {
+          const v = hexInput.value.trim();
+          if (/^#?[0-9a-fA-F]{6}$/.test(v)) {
+            seed.hex = v.startsWith('#') ? v : '#' + v; colorInput.value = seed.hex; hexInput.value = seed.hex.toUpperCase(); renderRampList();
+            if (activeRamp.seeds[0] === seed) maybeSuggestEndpoints(activeRamp);
+          }
+          else hexInput.value = seed.hex.toUpperCase();
+        });
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text'; nameInput.value = seed.name; nameInput.placeholder = 'name';
+        nameInput.addEventListener('input', () => { seed.name = nameInput.value || seed.name; updateNamingPreview(); renderRampList(); });
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'icon'; removeBtn.textContent = '✕'; removeBtn.title = 'Remove seed';
+        removeBtn.addEventListener('click', () => {
+          activeRamp.seeds = activeRamp.seeds.filter((s) => s.id !== seed.id);
+          maybeSuggestEndpoints(activeRamp);
+          renderSeedList();
+        });
+        row.appendChild(colorInput); row.appendChild(hexInput); row.appendChild(nameInput);
+        if (activeRamp.seeds.length > 1) row.appendChild(removeBtn);
+        seedListEl.appendChild(row);
+      });
+    }
+
+    function updateNamingPreview() {
+      const labels = stopLabels(activeRamp);
+      const names = activeRamp.seeds.length ? activeRamp.seeds.map((s) => s.name) : ['name'];
+      namingPreviewEl.textContent = 'e.g. ' + applyTemplate(activeRamp.namingTemplate, { name: names[0], stop: labels[Math.floor(labels.length / 2)] });
+    }
+
+    function renderSwatches() {
+      swatchRowEl.innerHTML = '';
+      anchorControlsEl.innerHTML = '';
+      activeRamp.ramp.forEach((stop) => {
+        const el = document.createElement('div');
+        el.className = 'swatch';
+        el.style.background = stop.hex;
+        if (stop.anchor) {
+          const badge = document.createElement('div');
+          badge.className = 'badge';
+          const dot = document.createElement('span');
+          dot.className = 'dot';
+          dot.style.background = stop.anchor.exact ? 'var(--green)' : 'var(--amber)';
+          dot.title = stop.anchor.exact ? 'Exact placement' : 'Adjusted (Δ' + stop.anchor.deltaStops + ')';
+          badge.appendChild(dot);
+          el.appendChild(badge);
+        }
+        const footer = document.createElement('div');
+        footer.className = 'stop-footer';
+        const isDark = stop.oklch.L < 0.55;
+        footer.style.color = isDark ? '#fff' : '#1e1e1e';
+        footer.style.background = isDark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.85)';
+        footer.innerHTML = '<span class="stop-label">' + stop.stop + '</span><span class="stop-hex">' + stop.hex + '</span>';
+        el.appendChild(footer);
+        swatchRowEl.appendChild(el);
+      });
+
+      const labels = stopLabels(activeRamp);
+      activeRamp.seeds.forEach((seed) => {
+        const placementEntry = activeRamp.ramp.find((r) => r.anchor && r.anchor.seedId === seed.id);
+        const row = document.createElement('div');
+        row.className = 'anchor-row';
+        const chip = document.createElement('div');
+        chip.className = 'swatch-chip'; chip.style.background = seed.hex;
+        const name = document.createElement('span');
+        name.className = 'name'; name.textContent = seed.name + ' — ' + seed.hex.toUpperCase();
+        const pill = document.createElement('span');
+        if (placementEntry) {
+          pill.className = 'pill ' + (placementEntry.anchor.exact ? 'exact' : 'adjusted');
+          pill.textContent = placementEntry.anchor.exact ? 'exact @ ' + placementEntry.stop : 'adjusted @ ' + placementEntry.stop + ' (Δ' + placementEntry.anchor.deltaStops + ')';
+        }
+        const select = document.createElement('select');
+        const autoOpt = document.createElement('option'); autoOpt.value = ''; autoOpt.textContent = 'Best fit'; select.appendChild(autoOpt);
+        labels.forEach((label, idx) => { const opt = document.createElement('option'); opt.value = String(idx); opt.textContent = 'Stop ' + label; select.appendChild(opt); });
+        select.value = seed.overrideStop === null || seed.overrideStop === undefined ? '' : String(seed.overrideStop);
+        select.addEventListener('change', () => { seed.overrideStop = select.value === '' ? null : parseInt(select.value, 10); generate(); });
+        row.appendChild(chip); row.appendChild(name);
+        if (placementEntry) row.appendChild(pill);
+        row.appendChild(select);
+        anchorControlsEl.appendChild(row);
+      });
+    }
+
+    const curveEditor = createCurveEditor(document.getElementById('colorCurveCanvas'), {
+      getCurve: () => activeRamp.curve,
+      setCurve: (c) => { activeRamp.curve = c; activeRamp.curveIsCustom = true; },
+      getPoints: () => activeRamp.ramp.map((s) => ({
+        frac: s.index / (activeRamp.ramp.length - 1),
+        kind: s.anchor ? (s.anchor.exact ? 'exact' : 'adjusted') : 'neutral',
+        big: !!s.anchor,
+      })),
+      onChange: () => { recompute(); },
+    });
+
+    function applyNames(ramp) {
+      const labels = stopLabels(ramp);
+      ramp.rampNamed = ramp.ramp.map((stop) => {
+        const baseName = stop.anchor ? (ramp.seeds.find((s) => s.id === stop.anchor.seedId) || {}).name : (ramp.seeds[0] ? ramp.seeds[0].name : 'color');
+        return Object.assign({}, stop, { varName: applyTemplate(ramp.namingTemplate, { name: baseName || 'color', stop: stop.stop }) });
+      });
+    }
+
+    function miniPreviewSegments(ramp) {
+      if (!ramp.ramp.length) return [];
+      const maxSegments = 8;
+      if (ramp.ramp.length <= maxSegments) return ramp.ramp.map((s) => s.hex);
+      const out = [];
+      for (let i = 0; i < maxSegments; i++) {
+        out.push(ramp.ramp[Math.round(i * (ramp.ramp.length - 1) / (maxSegments - 1))].hex);
+      }
+      return out;
+    }
+
+    function renderRampList() {
+      rampListEl.innerHTML = '';
+      ramps.forEach((ramp) => {
+        const card = document.createElement('div');
+        card.className = 'ramp-card' + (ramp === activeRamp ? ' active' : '');
+        card.addEventListener('click', () => selectRamp(ramp));
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'ramp-card-delete';
+        deleteBtn.type = 'button';
+        deleteBtn.textContent = '✕';
+        deleteBtn.title = 'Delete ramp';
+        deleteBtn.addEventListener('click', (evt) => { evt.stopPropagation(); deleteRamp(ramp); });
+
+        const preview = document.createElement('div');
+        preview.className = 'ramp-card-preview';
+        miniPreviewSegments(ramp).forEach((hex) => {
+          const seg = document.createElement('span');
+          seg.style.background = hex;
+          preview.appendChild(seg);
+        });
+
+        const label = document.createElement('div');
+        label.className = 'ramp-card-name';
+        label.textContent = rampLabel(ramp);
+
+        card.appendChild(deleteBtn);
+        card.appendChild(preview);
+        card.appendChild(label);
+        rampListEl.appendChild(card);
+      });
+    }
+
+    function syncEditorFieldsFromActiveRamp() {
+      lightPicker.value = activeRamp.lightHex;
+      darkPicker.value = activeRamp.darkHex;
+      lightHexEl.textContent = activeRamp.lightHex.toUpperCase();
+      darkHexEl.textContent = activeRamp.darkHex.toUpperCase();
+      stopCountInput.value = activeRamp.stopCount;
+      namingTemplateInput.value = activeRamp.namingTemplate;
+      renderSeedList();
+    }
+
+    function refreshView() {
+      renderSwatches();
+      curveEditor.resize();
+      curveEditor.redraw();
+      updateNamingPreview();
+      renderRampList();
+    }
+
+    function recompute() {
+      activeRamp.ramp = computeRamp(activeRamp);
+      applyNames(activeRamp);
+      refreshView();
+    }
+
+    function generate() {
+      if (!activeRamp.curveIsCustom) activeRamp.curve = suggestCurveFromSeeds(activeRamp);
+      if (!ramps.includes(activeRamp)) ramps.push(activeRamp);
+      recompute();
+    }
+
+    function selectRamp(ramp) {
+      activeRamp = ramp;
+      syncEditorFieldsFromActiveRamp();
+      refreshView();
+    }
+
+    function deleteRamp(ramp) {
+      ramps = ramps.filter((r) => r !== ramp);
+      if (activeRamp === ramp) {
+        if (ramps.length) {
+          selectRamp(ramps[ramps.length - 1]);
+        } else {
+          activeRamp = createDraftRamp();
+          syncEditorFieldsFromActiveRamp();
+          refreshView();
+        }
+      } else {
+        renderRampList();
+      }
+    }
+
+    document.getElementById('colorGenerateBtn').addEventListener('click', generate);
+    document.getElementById('colorResetCurveBtn').addEventListener('click', () => { activeRamp.curveIsCustom = false; activeRamp.curve = suggestCurveFromSeeds(activeRamp); recompute(); });
+    document.getElementById('addSeedBtn').addEventListener('click', () => {
+      addSeed(activeRamp, palette[activeRamp.seeds.length % palette.length], 'color' + (activeRamp.seeds.length + 1));
+      renderSeedList();
+    });
+    document.getElementById('newRampBtn').addEventListener('click', () => {
+      activeRamp = createDraftRamp();
+      syncEditorFieldsFromActiveRamp();
+      refreshView();
+    });
+    lightPicker.addEventListener('input', () => { activeRamp.lightHex = lightPicker.value; activeRamp.endpointsAreCustom = true; lightHexEl.textContent = activeRamp.lightHex.toUpperCase(); });
+    darkPicker.addEventListener('input', () => { activeRamp.darkHex = darkPicker.value; activeRamp.endpointsAreCustom = true; darkHexEl.textContent = activeRamp.darkHex.toUpperCase(); });
+    stopCountInput.addEventListener('change', () => {
+      let v = parseInt(stopCountInput.value, 10);
+      if (isNaN(v) || v < 3) v = 3; if (v > 21) v = 21;
+      stopCountInput.value = v; activeRamp.stopCount = v;
+      activeRamp.seeds.forEach((s) => { s.overrideStop = null; });
+    });
+    namingTemplateInput.addEventListener('input', () => {
+      activeRamp.namingTemplate = namingTemplateInput.value || 'color/{name}/{stop}';
+      updateNamingPreview();
+      if (activeRamp.ramp.length) { applyNames(activeRamp); }
+    });
+
+    // Pre-populate the tab with a set of default ramps so users see a
+    // useful starting point instead of a blank state. Endpoints are
+    // derived from each seed's OKLCH hue via the same logic used for
+    // manually-added ramps, so the neutral seed naturally desaturates.
+    const defaultRampSeeds = [
+      { hex: '#3B82F6', name: 'blue' },
+      { hex: '#22C55E', name: 'green' },
+      { hex: '#EF4444', name: 'red' },
+      { hex: '#6B7280', name: 'neutral' },
+    ];
+    let firstDefaultRamp = null;
+    defaultRampSeeds.forEach(({ hex, name }) => {
+      const ramp = createRamp();
+      addSeed(ramp, hex, name);
+      maybeSuggestEndpoints(ramp);
+      activeRamp = ramp;
+      generate();
+      if (!firstDefaultRamp) firstDefaultRamp = ramp;
+    });
+    selectRamp(firstDefaultRamp);
+
+    function getStops() {
+      return ramps.flatMap((ramp) => ramp.rampNamed.map((s) => ({ name: s.varName, type: 'COLOR', value: s.hex })));
+    }
+
+    function getCanvasRamps() {
+      return ramps.map((ramp) => ({
+        name: rampLabel(ramp),
+        stops: ramp.rampNamed.map((s) => ({ label: String(s.stop), varName: s.varName, hex: s.hex })),
+      }));
+    }
+
+    return { generate, getStops, getCanvasRamps };
+  })();
+
+  /* ================================================================
+     TYPOGRAPHY: FONT FAMILY
+     ================================================================ */
+
+  const FontFamilyModule = (function () {
+    let nextId = 0;
+    const slots = [
+      { id: nextId++, key: 'one', value: 'Inter, sans-serif' },
+      { id: nextId++, key: 'two', value: 'Georgia, serif' },
+    ];
+    const famRows = document.getElementById('famRows');
+    const famAddBtn = document.getElementById('famAddBtn');
+    const fontDatalist = document.getElementById('figmaFontList');
+
+    function setAvailableFonts(families) {
+      fontDatalist.innerHTML = '';
+      (families || []).forEach((family) => {
+        const opt = document.createElement('option');
+        opt.value = family;
+        fontDatalist.appendChild(opt);
+      });
+    }
+
+    function render() {
+      famRows.innerHTML = '';
+      slots.forEach((slot, index) => {
+        const row = document.createElement('div');
+        row.className = 'fam-row';
+
+        const nameField = document.createElement('div');
+        nameField.className = 'fam-field';
+        nameField.innerHTML = '<label>Slot name</label>';
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text'; nameInput.value = slot.key;
+        nameInput.placeholder = 'e.g. mono, display';
+        nameInput.addEventListener('input', () => { slot.key = nameInput.value || slot.key; updateNamePreview(); });
+        nameField.appendChild(nameInput);
+
+        const namePreview = document.createElement('div');
+        namePreview.className = 'naming-preview';
+        function updateNamePreview() { namePreview.textContent = 'font/font-family/' + (slot.key || '…'); }
+        updateNamePreview();
+        nameField.appendChild(namePreview);
+
+        const valueField = document.createElement('div');
+        valueField.className = 'fam-field';
+        valueField.innerHTML = '<label>Font stack value</label>';
+        const valueInput = document.createElement('input');
+        valueInput.type = 'text'; valueInput.value = slot.value;
+        valueInput.setAttribute('list', 'figmaFontList');
+        valueInput.addEventListener('input', () => { slot.value = valueInput.value || slot.value; preview.style.fontFamily = slot.value; });
+        valueField.appendChild(valueInput);
+
+        const preview = document.createElement('div');
+        preview.className = 'fam-preview';
+        preview.style.fontFamily = slot.value;
+        preview.textContent = 'The quick brown fox jumps — Ag 123';
+
+        const wrap = document.createElement('div');
+        wrap.style.flex = '1';
+        wrap.appendChild(nameField);
+        wrap.appendChild(valueField);
+        wrap.appendChild(preview);
+        row.appendChild(wrap);
+
+        if (index > 0) {
+          const removeBtn = document.createElement('button');
+          removeBtn.className = 'icon'; removeBtn.textContent = '✕'; removeBtn.title = 'Remove font family';
+          removeBtn.addEventListener('click', () => {
+            const i = slots.findIndex((s) => s.id === slot.id);
+            if (i > 0) slots.splice(i, 1);
+            render();
+          });
+          row.appendChild(removeBtn);
+        }
+
+        famRows.appendChild(row);
+      });
+    }
+    render();
+
+    famAddBtn.addEventListener('click', () => {
+      const usedKeys = new Set(slots.map((s) => s.key));
+      let n = slots.length + 1;
+      let key = 'family-' + n;
+      while (usedKeys.has(key)) { n++; key = 'family-' + n; }
+      slots.push({ id: nextId++, key, value: '' });
+      render();
+    });
+
+    function getStops() {
+      return slots.map((s) => ({ name: 'font/font-family/' + s.key, type: 'STRING', value: s.value }));
+    }
+    return { getStops, setAvailableFonts };
+  })();
+
+  /* ================================================================
+     TYPOGRAPHY: FONT SIZE
+     ================================================================ */
+
+  const FontSizeModule = (function () {
+    const state = {
+      base: 16,
+      baseIndex: null, // index into labels() the base size anchors to; null = default to middle stop
+      lowerRatio: 1.125,
+      upperRatio: 1.333,
+      count: 9,
+      curve: cloneCurve(IDENTITY_CURVE),
+      overrides: {},
+      namingTemplate: 'font/font-size/{stop}',
+      values: [],
+    };
+
+    function labels() {
+      const out = [];
+      for (let i = 0; i < state.count; i++) out.push((i + 1) * 100);
+      return out;
+    }
+
+    function compute() {
+      const n = state.count;
+      if (state.baseIndex === null || state.baseIndex > n - 1) state.baseIndex = Math.round((n - 1) / 2);
+      const baseIndex = state.baseIndex;
+      const baseFrac = baseIndex / (n - 1 || 1);
+      const be = bezierEase(state.curve.p1, state.curve.p2, baseFrac);
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        if (state.overrides[i] !== undefined) { out.push(state.overrides[i]); continue; }
+        const tFrac = i / (n - 1 || 1);
+        const te = bezierEase(state.curve.p1, state.curve.p2, tFrac);
+        const exponent = (te - be) * (n - 1 || 1);
+        const ratio = exponent < 0 ? state.lowerRatio : state.upperRatio;
+        out.push(Math.max(1, Math.round(state.base * Math.pow(ratio, exponent))));
+      }
+      return out;
+    }
+
+    const swatchRowEl = document.getElementById('fsSwatchRow');
+    const tableEl = document.getElementById('fsTable');
+    const namingInput = document.getElementById('fsNamingTemplate');
+    const baseAnchorSelect = document.getElementById('fsBaseAnchor');
+
+    function renderBaseAnchorOptions() {
+      const lbls = labels();
+      if (state.baseIndex === null || state.baseIndex > state.count - 1) state.baseIndex = Math.round((state.count - 1) / 2);
+      baseAnchorSelect.innerHTML = '';
+      lbls.forEach((label, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = 'Stop ' + label;
+        baseAnchorSelect.appendChild(opt);
+      });
+      baseAnchorSelect.value = String(state.baseIndex);
+    }
+
+    function renderPreview() {
+      const lbls = labels();
+      swatchRowEl.innerHTML = '';
+      state.values.forEach((v, i) => {
+        const el = document.createElement('div');
+        el.className = 'swatch';
+        el.style.background = 'var(--panel2)';
+        el.style.height = '64px';
+        el.style.justifyContent = 'center';
+        el.style.alignItems = 'center';
+        el.style.color = 'var(--text)';
+        el.innerHTML = '<span style="font-size:' + Math.min(v, 40) + 'px; line-height:1;">Ag</span>';
+        el.title = lbls[i] + ': ' + v + 'px' + (i === state.baseIndex ? ' (base)' : '');
+        swatchRowEl.appendChild(el);
+      });
+
+      tableEl.innerHTML = '<tr><th>Stop</th><th>Name</th><th>Value (px)</th></tr>';
+      state.values.forEach((v, i) => {
+        const tr = document.createElement('tr');
+        const varName = applyTemplate(state.namingTemplate, { stop: lbls[i] });
+        const input = document.createElement('input');
+        input.type = 'number'; input.value = v;
+        input.addEventListener('change', () => {
+          const nv = parseFloat(input.value);
+          if (!isNaN(nv)) { state.overrides[i] = nv; state.values[i] = nv; onDownstreamChange(); }
+        });
+        const td3 = document.createElement('td'); td3.appendChild(input);
+        tr.innerHTML = '<td>' + lbls[i] + (i === state.baseIndex ? ' <span class="hint">(base)</span>' : '') + '</td><td>' + varName + '</td>';
+        tr.appendChild(td3);
+        tableEl.appendChild(tr);
+      });
+    }
+
+    const curveEditor = createCurveEditor(document.getElementById('fsCurveCanvas'), {
+      getCurve: () => state.curve,
+      setCurve: (c) => { state.curve = c; },
+      getPoints: () => state.values.map((v, i) => ({ frac: i / (state.count - 1 || 1), kind: i === state.baseIndex ? 'exact' : 'accent', big: i === state.baseIndex })),
+      onChange: () => { state.overrides = {}; recompute(); },
+    });
+
+    let onDownstreamChange = function () {};
+
+    function recompute() {
+      state.values = compute();
+      renderPreview();
+      curveEditor.resize();
+      curveEditor.redraw();
+      onDownstreamChange();
+    }
+
+    function wireRatioControl(presetId, customId, applyFn) {
+      const presetSelect = document.getElementById(presetId);
+      const customInput = document.getElementById(customId);
+      presetSelect.addEventListener('change', (e) => {
+        if (e.target.value === 'custom') { customInput.style.display = 'inline-block'; applyFn(parseFloat(customInput.value) || 1.25); }
+        else { customInput.style.display = 'none'; applyFn(parseFloat(e.target.value)); }
+        state.overrides = {}; recompute();
+      });
+      customInput.addEventListener('change', (e) => { applyFn(parseFloat(e.target.value) || 1.25); state.overrides = {}; recompute(); });
+    }
+
+    document.getElementById('fsBase').addEventListener('change', (e) => { state.base = parseFloat(e.target.value) || 16; state.overrides = {}; recompute(); });
+    baseAnchorSelect.addEventListener('change', (e) => { state.baseIndex = parseInt(e.target.value, 10); state.overrides = {}; recompute(); });
+    wireRatioControl('fsLowerRatioPreset', 'fsLowerCustomRatio', (v) => { state.lowerRatio = v; });
+    wireRatioControl('fsUpperRatioPreset', 'fsUpperCustomRatio', (v) => { state.upperRatio = v; });
+    document.getElementById('fsCount').addEventListener('change', (e) => {
+      let v = parseInt(e.target.value, 10); if (isNaN(v) || v < 3) v = 3; if (v > 15) v = 15;
+      e.target.value = v; state.count = v; state.overrides = {};
+      renderBaseAnchorOptions();
+      recompute();
+    });
+    document.getElementById('fsResetCurveBtn').addEventListener('click', () => { state.curve = cloneCurve(IDENTITY_CURVE); state.overrides = {}; recompute(); });
+    document.getElementById('fsGenerateBtn').addEventListener('click', () => { state.overrides = {}; recompute(); });
+    namingInput.addEventListener('input', () => { state.namingTemplate = namingInput.value || 'font/font-size/{stop}'; renderPreview(); });
+
+    renderBaseAnchorOptions();
+    recompute();
+
+    function getStops() {
+      const lbls = labels();
+      return state.values.map((v, i) => ({ name: applyTemplate(state.namingTemplate, { stop: lbls[i] }), type: 'FLOAT', value: v }));
+    }
+    function setDownstreamHandler(fn) { onDownstreamChange = fn; }
+
+    return { getStops, getState: () => state, getLabels: labels, setDownstreamHandler };
+  })();
+
+  /* ================================================================
+     TYPOGRAPHY: LINE HEIGHT
+     ================================================================ */
+
+  const LineHeightModule = (function () {
+    const state = {
+      baseRatio: 1.5,
+      spread: 0.35,
+      unit: 'ratio',
+      curve: cloneCurve(IDENTITY_CURVE),
+      overrides: {},
+      namingTemplate: 'font/line-height/{stop}',
+      values: [],
+    };
+
+    function compute() {
+      const fsValues = FontSizeModule.getState().values;
+      const n = fsValues.length;
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        if (state.overrides[i] !== undefined) { out.push(state.overrides[i]); continue; }
+        const tFrac = i / (n - 1 || 1);
+        const te = bezierEase(state.curve.p1, state.curve.p2, tFrac);
+        let ratio = Math.max(1, state.baseRatio + state.spread * (0.5 - te));
+        out.push(state.unit === 'px' ? Math.round(ratio * fsValues[i]) : Math.round(ratio * 100) / 100);
+      }
+      return out;
+    }
+
+    const tableEl = document.getElementById('lhTable');
+    const namingInput = document.getElementById('lhNamingTemplate');
+
+    function renderPreview() {
+      const lbls = FontSizeModule.getLabels();
+      tableEl.innerHTML = '<tr><th>Stop</th><th>Name</th><th>Value</th></tr>';
+      state.values.forEach((v, i) => {
+        const tr = document.createElement('tr');
+        const varName = applyTemplate(state.namingTemplate, { stop: lbls[i] });
+        const input = document.createElement('input');
+        input.type = 'number'; input.step = '0.01'; input.value = v;
+        input.addEventListener('change', () => {
+          const nv = parseFloat(input.value);
+          if (!isNaN(nv)) { state.overrides[i] = nv; state.values[i] = nv; }
+        });
+        const td3 = document.createElement('td'); td3.appendChild(input);
+        tr.innerHTML = '<td>' + lbls[i] + '</td><td>' + varName + '</td>';
+        tr.appendChild(td3);
+        tableEl.appendChild(tr);
+      });
+    }
+
+    const curveEditor = createCurveEditor(document.getElementById('lhCurveCanvas'), {
+      getCurve: () => state.curve,
+      setCurve: (c) => { state.curve = c; },
+      getPoints: () => state.values.map((v, i) => ({ frac: i / (state.values.length - 1 || 1), kind: 'accent' })),
+      onChange: () => { state.overrides = {}; recompute(); },
+    });
+
+    function recompute() {
+      state.values = compute();
+      renderPreview();
+      curveEditor.resize();
+      curveEditor.redraw();
+    }
+
+    document.getElementById('lhBase').addEventListener('change', (e) => { state.baseRatio = parseFloat(e.target.value) || 1.5; state.overrides = {}; recompute(); });
+    document.getElementById('lhSpread').addEventListener('change', (e) => { state.spread = parseFloat(e.target.value) || 0; state.overrides = {}; recompute(); });
+    document.getElementById('lhUnit').addEventListener('change', (e) => { state.unit = e.target.value; state.overrides = {}; recompute(); });
+    document.getElementById('lhResetCurveBtn').addEventListener('click', () => { state.curve = cloneCurve(IDENTITY_CURVE); state.overrides = {}; recompute(); });
+    document.getElementById('lhGenerateBtn').addEventListener('click', () => { state.overrides = {}; recompute(); });
+    namingInput.addEventListener('input', () => { state.namingTemplate = namingInput.value || 'font/line-height/{stop}'; renderPreview(); });
+
+    FontSizeModule.setDownstreamHandler(() => recompute());
+    recompute();
+
+    function getStops() {
+      const lbls = FontSizeModule.getLabels();
+      return state.values.map((v, i) => ({ name: applyTemplate(state.namingTemplate, { stop: lbls[i] }), type: 'FLOAT', value: v }));
+    }
+    return { getStops, getUnit: () => state.unit };
+  })();
+
+  /* ================================================================
+     SPACING TAB
+     ================================================================ */
+
+  const SpacingModule = (function () {
+    const state = { base: 8, scaleType: 'hybrid', count: 9, overrides: {}, namingTemplate: 'spacing/{stop}', values: [] };
+
+    function labels() { const out = []; for (let i = 0; i < state.count; i++) out.push((i + 1) * 100); return out; }
+    function compute() {
+      const base = generateScaleValues(state.scaleType, state.base, state.count);
+      return base.map((v, i) => (state.overrides[i] !== undefined ? state.overrides[i] : v));
+    }
+
+    const swatchRowEl = document.getElementById('spSwatchRow');
+    const tableEl = document.getElementById('spTable');
+    const namingInput = document.getElementById('spNamingTemplate');
+
+    function renderPreview() {
+      const lbls = labels();
+      swatchRowEl.innerHTML = '';
+      const maxV = Math.max(...state.values, 1);
+      state.values.forEach((v) => {
+        const el = document.createElement('div');
+        el.style.display = 'flex';
+        el.style.flexDirection = 'column';
+        el.style.alignItems = 'center';
+        el.style.gap = '4px';
+        el.style.flex = '1';
+        const bar = document.createElement('div');
+        bar.style.width = Math.max(4, Math.min(40, v)) + 'px';
+        bar.style.height = Math.max(4, (v / maxV) * 56) + 'px';
+        bar.style.background = 'var(--accent)';
+        bar.style.borderRadius = '3px';
+        const lab = document.createElement('span');
+        lab.style.fontSize = '9px';
+        lab.style.color = 'var(--text-dim)';
+        lab.textContent = v + 'px';
+        el.appendChild(bar); el.appendChild(lab);
+        swatchRowEl.appendChild(el);
+      });
+
+      tableEl.innerHTML = '<tr><th>Stop</th><th>Name</th><th>Value (px)</th></tr>';
+      state.values.forEach((v, i) => {
+        const tr = document.createElement('tr');
+        const varName = applyTemplate(state.namingTemplate, { stop: lbls[i] });
+        const input = document.createElement('input');
+        input.type = 'number'; input.value = v;
+        input.addEventListener('change', () => { const nv = parseFloat(input.value); if (!isNaN(nv)) { state.overrides[i] = nv; state.values[i] = nv; } });
+        const td3 = document.createElement('td'); td3.appendChild(input);
+        tr.innerHTML = '<td>' + lbls[i] + '</td><td>' + varName + '</td>';
+        tr.appendChild(td3);
+        tableEl.appendChild(tr);
+      });
+    }
+
+    function recompute() { state.values = compute(); renderPreview(); }
+
+    document.getElementById('spBase').addEventListener('change', (e) => { state.base = parseFloat(e.target.value) || 8; state.overrides = {}; recompute(); });
+    document.getElementById('spScaleType').addEventListener('change', (e) => { state.scaleType = e.target.value; state.overrides = {}; recompute(); });
+    document.getElementById('spCount').addEventListener('change', (e) => {
+      let v = parseInt(e.target.value, 10); if (isNaN(v) || v < 3) v = 3; if (v > 15) v = 15;
+      e.target.value = v; state.count = v; state.overrides = {}; recompute();
+    });
+    document.getElementById('spGenerateBtn').addEventListener('click', () => { state.overrides = {}; recompute(); });
+    namingInput.addEventListener('input', () => { state.namingTemplate = namingInput.value || 'spacing/{stop}'; renderPreview(); });
+
+    recompute();
+
+    function getStops() {
+      const lbls = labels();
+      return state.values.map((v, i) => ({ name: applyTemplate(state.namingTemplate, { stop: lbls[i] }), type: 'FLOAT', value: v }));
+    }
+    return { getStops, getLabels: labels };
+  })();
+
+  /* ================================================================
+     RADIUS TAB
+     ================================================================ */
+
+  const RadiusModule = (function () {
+    const state = { base: 4, scaleType: 'geometric', count: 6, includeFull: true, overrides: {}, namingTemplate: 'radius/{stop}', values: [], labels: [] };
+
+    function compute() {
+      const midCount = state.includeFull ? state.count - 2 : state.count - 1;
+      const midValues = generateScaleValues(state.scaleType, state.base, Math.max(1, midCount));
+      const values = [0].concat(midValues);
+      const labels = ['0'].concat(midValues.map((_, i) => String((i + 1) * 100)));
+      if (state.includeFull) { values.push(9999); labels.push('full'); }
+      return { values: values.map((v, i) => (state.overrides[i] !== undefined ? state.overrides[i] : v)), labels };
+    }
+
+    const swatchRowEl = document.getElementById('rdSwatchRow');
+    const tableEl = document.getElementById('rdTable');
+    const namingInput = document.getElementById('rdNamingTemplate');
+
+    function renderPreview() {
+      swatchRowEl.innerHTML = '';
+      state.values.forEach((v, i) => {
+        const el = document.createElement('div');
+        el.style.display = 'flex'; el.style.flexDirection = 'column'; el.style.alignItems = 'center'; el.style.gap = '4px'; el.style.flex = '1';
+        const box = document.createElement('div');
+        box.className = 'radius-preview-box';
+        box.style.borderRadius = Math.min(v, 28) + 'px';
+        const lab = document.createElement('span');
+        lab.style.fontSize = '9px'; lab.style.color = 'var(--text-dim)';
+        lab.textContent = state.labels[i] === 'full' ? 'full' : v + 'px';
+        el.appendChild(box); el.appendChild(lab);
+        swatchRowEl.appendChild(el);
+      });
+
+      tableEl.innerHTML = '<tr><th>Stop</th><th>Name</th><th>Value (px)</th></tr>';
+      state.values.forEach((v, i) => {
+        const tr = document.createElement('tr');
+        const varName = applyTemplate(state.namingTemplate, { stop: state.labels[i] });
+        const input = document.createElement('input');
+        input.type = 'number'; input.value = v;
+        input.addEventListener('change', () => { const nv = parseFloat(input.value); if (!isNaN(nv)) { state.overrides[i] = nv; state.values[i] = nv; } });
+        const td3 = document.createElement('td'); td3.appendChild(input);
+        tr.innerHTML = '<td>' + state.labels[i] + '</td><td>' + varName + '</td>';
+        tr.appendChild(td3);
+        tableEl.appendChild(tr);
+      });
+    }
+
+    function recompute() { const r = compute(); state.values = r.values; state.labels = r.labels; renderPreview(); }
+
+    document.getElementById('rdBase').addEventListener('change', (e) => { state.base = parseFloat(e.target.value) || 4; state.overrides = {}; recompute(); });
+    document.getElementById('rdScaleType').addEventListener('change', (e) => { state.scaleType = e.target.value; state.overrides = {}; recompute(); });
+    document.getElementById('rdCount').addEventListener('change', (e) => {
+      let v = parseInt(e.target.value, 10); if (isNaN(v) || v < 3) v = 3; if (v > 12) v = 12;
+      e.target.value = v; state.count = v; state.overrides = {}; recompute();
+    });
+    document.getElementById('rdIncludeFull').addEventListener('change', (e) => { state.includeFull = e.target.checked; state.overrides = {}; recompute(); });
+    document.getElementById('rdGenerateBtn').addEventListener('click', () => { state.overrides = {}; recompute(); });
+    namingInput.addEventListener('input', () => { state.namingTemplate = namingInput.value || 'radius/{stop}'; renderPreview(); });
+
+    recompute();
+
+    function getStops() {
+      return state.values.map((v, i) => ({ name: applyTemplate(state.namingTemplate, { stop: state.labels[i] }), type: 'FLOAT', value: v }));
+    }
+    return { getStops, getLabels: () => state.labels };
+  })();
+
+  /* ================================================================
+     ELEVATION TAB
+     ================================================================ */
+
+  const ElevationModule = (function () {
+    const state = { count: 5, namingTemplate: 'elevation/{level}', levels: [] };
+
+    function computeLevels(count) {
+      const levels = [];
+      for (let L = 0; L < count; L++) {
+        if (L === 0) {
+          levels.push({ level: 0, color: '#000000', contact: { x: 0, y: 0, blur: 0, spread: 0, opacity: 0 }, ambient: { x: 0, y: 0, blur: 0, spread: 0, opacity: 0 } });
+          continue;
+        }
+        const t = L / (count - 1);
+        levels.push({
+          level: L,
+          color: '#000000',
+          contact: { x: 0, y: Math.round(1 + t * 3), blur: Math.round(2 + t * 6), spread: 0, opacity: Math.round((0.14 + t * 0.06) * 100) / 100 },
+          ambient: { x: 0, y: Math.round(2 + t * t * 22), blur: Math.round(4 + t * t * 28), spread: Math.round(t * 4), opacity: Math.round((0.08 + t * 0.10) * 100) / 100 },
+        });
+      }
+      return levels;
+    }
+
+    const cardRowEl = document.getElementById('elCardRow');
+    const tableEl = document.getElementById('elTable');
+    const namingInput = document.getElementById('elNamingTemplate');
+
+    function shadowCss(level) {
+      if (level.level === 0) return 'none';
+      const c = level.contact, a = level.ambient;
+      const rgba = (op) => 'rgba(0,0,0,' + op + ')';
+      return '0 ' + c.y + 'px ' + c.blur + 'px ' + c.spread + 'px ' + rgba(c.opacity) + ', 0 ' + a.y + 'px ' + a.blur + 'px ' + a.spread + 'px ' + rgba(a.opacity);
+    }
+
+    function renderPreview() {
+      cardRowEl.innerHTML = '';
+      state.levels.forEach((level) => {
+        const card = document.createElement('div');
+        card.className = 'elevation-card';
+        card.style.boxShadow = shadowCss(level);
+        card.textContent = applyTemplate(state.namingTemplate, { level: level.level });
+        cardRowEl.appendChild(card);
+      });
+
+      tableEl.innerHTML = '<tr><th>Level</th><th>Name</th><th class="layer-label">Contact y</th><th class="layer-label">blur</th><th class="layer-label">spread</th><th class="layer-label">opacity</th><th class="layer-label">Ambient y</th><th class="layer-label">blur</th><th class="layer-label">spread</th><th class="layer-label">opacity</th><th>Color</th></tr>';
+      state.levels.forEach((level) => {
+        const tr = document.createElement('tr');
+        const varName = applyTemplate(state.namingTemplate, { level: level.level });
+        const nameTd = document.createElement('td'); nameTd.textContent = varName;
+        const levelTd = document.createElement('td'); levelTd.textContent = level.level;
+        tr.appendChild(levelTd); tr.appendChild(nameTd);
+
+        function numCell(obj, key) {
+          const td = document.createElement('td');
+          const input = document.createElement('input');
+          input.type = 'number'; input.value = obj[key]; input.step = key === 'opacity' ? '0.01' : '1';
+          input.disabled = level.level === 0;
+          input.addEventListener('change', () => { const nv = parseFloat(input.value); if (!isNaN(nv)) { obj[key] = nv; renderPreview(); } });
+          td.appendChild(input);
+          return td;
+        }
+        ['y', 'blur', 'spread', 'opacity'].forEach((k) => tr.appendChild(numCell(level.contact, k)));
+        ['y', 'blur', 'spread', 'opacity'].forEach((k) => tr.appendChild(numCell(level.ambient, k)));
+
+        const colorTd = document.createElement('td');
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color'; colorInput.value = level.color; colorInput.disabled = level.level === 0;
+        colorInput.addEventListener('input', () => { level.color = colorInput.value; renderPreview(); });
+        colorTd.appendChild(colorInput);
+        tr.appendChild(colorTd);
+
+        tableEl.appendChild(tr);
+      });
+    }
+
+    function recompute() { state.levels = computeLevels(state.count); renderPreview(); }
+
+    document.getElementById('elCount').addEventListener('change', (e) => {
+      let v = parseInt(e.target.value, 10); if (isNaN(v) || v < 2) v = 2; if (v > 9) v = 9;
+      e.target.value = v; state.count = v; recompute();
+    });
+    document.getElementById('elGenerateBtn').addEventListener('click', recompute);
+    namingInput.addEventListener('input', () => { state.namingTemplate = namingInput.value || 'elevation/{level}'; renderPreview(); });
+
+    recompute();
+
+    function getEffectLevels() {
+      return state.levels.map((level) => ({
+        name: applyTemplate(state.namingTemplate, { level: level.level }),
+        effects: level.level === 0 ? [] : [
+          { color: level.color, opacity: level.contact.opacity, x: level.contact.x, y: level.contact.y, blur: level.contact.blur, spread: level.contact.spread },
+          { color: level.color, opacity: level.ambient.opacity, x: level.ambient.x, y: level.ambient.y, blur: level.ambient.blur, spread: level.ambient.spread },
+        ],
+      }));
+    }
+    function getLevelInfo() {
+      return state.levels.map((level) => ({ level: level.level, name: applyTemplate(state.namingTemplate, { level: level.level }) }));
+    }
+    return { getEffectLevels, getLevelInfo };
+  })();
+
+  /* ================================================================
+     EXPORT ORCHESTRATION
+     ================================================================ */
+
+  const destSelect = document.getElementById('destSelect');
+  const newCollectionNameInput = document.getElementById('newCollectionName');
+  const collisionAreaEl = document.getElementById('collisionArea');
+  const statusAreaEl = document.getElementById('statusArea');
+
+  function syncNewCollectionNameVisibility() {
+    newCollectionNameInput.hidden = destSelect.value !== 'new';
+  }
+  destSelect.addEventListener('change', syncNewCollectionNameVisibility);
+  syncNewCollectionNameVisibility();
+
+  let pendingVariables = null;
+  let pendingEffects = null;
+  let lastVariableCollectionId = null; // set once variables have been exported this session
+  let pendingCanvasGeneration = null; // { scope } set at Export click time when the checkbox is checked; consumed once export finishes
+
+  function collectVariableStops(scope) {
+    let stops = [];
+    if (scope === 'color' || scope === 'all') stops = stops.concat(ColorModule.getStops());
+    if (scope === 'typography' || scope === 'all') stops = stops.concat(FontFamilyModule.getStops(), FontSizeModule.getStops(), LineHeightModule.getStops());
+    if (scope === 'spacing' || scope === 'all') stops = stops.concat(SpacingModule.getStops());
+    if (scope === 'radius' || scope === 'all') stops = stops.concat(RadiusModule.getStops());
+    return stops;
+  }
+
+  function showStatus(text, kind) {
+    statusAreaEl.innerHTML = '';
+    const div = document.createElement('div');
+    div.className = 'status ' + kind;
+    div.textContent = text;
+    statusAreaEl.appendChild(div);
+  }
+
+  function startVariableExport(scope, chainEffectsAfter) {
+    const stops = collectVariableStops(scope);
+    if (!stops.length) {
+      if (chainEffectsAfter) { startEffectsExport(false); return; }
+      pendingCanvasGeneration = null; // nothing was exported, so drop any queued canvas generation
+      return;
+    }
+    pendingVariables = { stops, chainEffectsAfter: !!chainEffectsAfter };
+    collisionAreaEl.innerHTML = '';
+    if (destSelect.value === 'new') { doVariableExport(false); return; }
+    post({ type: 'check-collisions', mode: 'variables', collectionId: destSelect.value, names: stops.map((s) => s.name) });
+  }
+
+  function doVariableExport(overwrite) {
+    if (!pendingVariables) return;
+    post({
+      type: 'export-variables',
+      destination: destSelect.value === 'new' ? 'new' : 'existing',
+      collectionId: destSelect.value === 'new' ? null : destSelect.value,
+      newCollectionName: newCollectionNameInput.value || 'Primitive Tokens',
+      stops: pendingVariables.stops,
+      overwrite,
+    });
+  }
+
+  function startEffectsExport(chained) {
+    const levels = ElevationModule.getEffectLevels();
+    if (!levels.length) return;
+    pendingEffects = { levels, chained: !!chained };
+    collisionAreaEl.innerHTML = '';
+    post({ type: 'check-collisions', mode: 'effects', names: levels.map((l) => l.name) });
+  }
+
+  function doEffectsExport(overwrite) {
+    if (!pendingEffects) return;
+    post({ type: 'export-effects', levels: pendingEffects.levels, overwrite });
+  }
+
+  function renderCollisionBox(names, onOverwrite, onSkip, onCancel) {
+    collisionAreaEl.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'collision-box';
+    box.innerHTML = '<strong>' + names.length + ' name collision(s) found</strong><div class="names">' + names.join('<br/>') + '</div>These already exist at the destination.';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const overwriteBtn = document.createElement('button'); overwriteBtn.className = 'primary'; overwriteBtn.textContent = 'Overwrite existing'; overwriteBtn.addEventListener('click', onOverwrite);
+    const skipBtn = document.createElement('button'); skipBtn.textContent = 'Skip conflicting, add rest'; skipBtn.addEventListener('click', onSkip);
+    const cancelBtn = document.createElement('button'); cancelBtn.textContent = 'Cancel'; cancelBtn.addEventListener('click', onCancel);
+    actions.appendChild(overwriteBtn); actions.appendChild(skipBtn); actions.appendChild(cancelBtn);
+    box.appendChild(actions);
+    collisionAreaEl.appendChild(box);
+  }
+
+  const exportScopeSelect = document.getElementById('exportScopeSelect');
+  const initialActiveTab = document.querySelector('.tab.active');
+  if (initialActiveTab && [...exportScopeSelect.options].some((o) => o.value === initialActiveTab.dataset.tab)) {
+    exportScopeSelect.value = initialActiveTab.dataset.tab;
+  }
+
+  const generateCanvasOnExportCheckbox = document.getElementById('generateCanvasOnExport');
+
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const scope = exportScopeSelect.value;
+    pendingCanvasGeneration = generateCanvasOnExportCheckbox.checked ? { scope } : null;
+    if (scope === 'elevation') startEffectsExport(false);
+    else if (scope === 'all') startVariableExport('all', true);
+    else startVariableExport(scope, false);
+  });
+
+  // Builds the canvas payload scoped to whichever token category(ies) are
+  // being generated — "color"/"typography"/"spacing"/"radius"/"elevation"/"all".
+  function buildCanvasPayload(scope) {
+    const includeColor = scope === 'color' || scope === 'all';
+    const includeTypography = scope === 'typography' || scope === 'all';
+    const includeSpacing = scope === 'spacing' || scope === 'all';
+    const includeRadius = scope === 'radius' || scope === 'all';
+    const includeElevation = scope === 'elevation' || scope === 'all';
+
+    const payload = { color: { ramps: [] }, typography: { items: [] }, spacing: [], radius: [], elevation: [] };
+
+    if (includeColor) payload.color = { ramps: ColorModule.getCanvasRamps() };
+
+    if (includeTypography) {
+      const fsStops = FontSizeModule.getStops();
+      const fsLabels = FontSizeModule.getLabels();
+      const lhStops = LineHeightModule.getStops();
+      const lhUnit = LineHeightModule.getUnit();
+      payload.typography = {
+        items: fsStops.map((s, i) => ({
+          label: String(fsLabels[i]),
+          sizeVarName: s.name,
+          sizeValue: s.value,
+          lineHeightVarName: lhStops[i] ? lhStops[i].name : null,
+          lineHeightValue: lhStops[i] ? lhStops[i].value : null,
+          lineHeightUnit: lhUnit,
+        })),
+      };
+    }
+
+    let spacingValues = [];
+    if (includeSpacing) {
+      const spStops = SpacingModule.getStops();
+      const spLabels = SpacingModule.getLabels();
+      payload.spacing = spStops.map((s, i) => ({ label: String(spLabels[i]), varName: s.name, value: s.value }));
+      spacingValues = payload.spacing.map((s) => s.value);
+    }
+
+    if (includeRadius) {
+      const rdStops = RadiusModule.getStops();
+      const rdLabels = RadiusModule.getLabels();
+      payload.radius = rdStops.map((s, i) => ({ label: String(rdLabels[i]), varName: s.name, value: s.value }));
+    }
+
+    if (includeElevation) payload.elevation = ElevationModule.getLevelInfo();
+
+    // "Consistent spacing between sections... use the spacing tokens if they
+    // exist, otherwise 48px" — use the largest generated spacing stop as the
+    // section gap, since that reads as the natural "biggest" rhythm value.
+    payload.sectionGap = spacingValues.length ? spacingValues[spacingValues.length - 1] : 48;
+    return payload;
+  }
+
+  function triggerCanvasGeneration(scope) {
+    collisionAreaEl.innerHTML = '';
+    const payload = buildCanvasPayload(scope);
+    post(Object.assign({ type: 'generate-canvas', collectionId: lastVariableCollectionId }, payload));
+  }
+
+  document.getElementById('generateFromCollectionBtn').addEventListener('click', () => {
+    if (destSelect.value === 'new') {
+      showStatus('Select an existing collection above first — there’s nothing to read variables from yet.', 'error');
+      return;
+    }
+    collisionAreaEl.innerHTML = '';
+    post({ type: 'generate-canvas-from-collection', collectionId: destSelect.value });
+  });
+
+  const refreshCollectionsBtn = document.getElementById('refreshCollectionsBtn');
+  refreshCollectionsBtn.addEventListener('click', () => {
+    refreshCollectionsBtn.classList.remove('spinning');
+    void refreshCollectionsBtn.offsetWidth; // restart the spin animation on repeated clicks
+    refreshCollectionsBtn.classList.add('spinning');
+    post({ type: 'refresh-collections' });
+  });
+
+  function applyCollectionsList(collections) {
+    const current = destSelect.value;
+    destSelect.innerHTML = '<option value="new">New collection</option>';
+    collections.forEach((c) => {
+      const opt = document.createElement('option'); opt.value = c.id; opt.textContent = c.name; destSelect.appendChild(opt);
+    });
+    if ([...destSelect.options].some((o) => o.value === current)) destSelect.value = current;
+    syncNewCollectionNameVisibility();
+  }
+
+  window.addEventListener('message', (event) => {
+    const msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === 'collections') {
+      applyCollectionsList(msg.collections);
+    } else if (msg.type === 'collections-updated') {
+      applyCollectionsList(msg.collections);
+      refreshCollectionsBtn.classList.remove('spinning');
+    } else if (msg.type === 'collision-result') {
+      if (msg.mode === 'effects') {
+        if (msg.collisions.length === 0) { doEffectsExport(false); }
+        else renderCollisionBox(msg.collisions, () => doEffectsExport(true), () => doEffectsExport(false), () => { pendingEffects = null; collisionAreaEl.innerHTML = ''; });
+      } else {
+        if (msg.collisions.length === 0) { doVariableExport(false); }
+        else renderCollisionBox(msg.collisions, () => doVariableExport(true), () => doVariableExport(false), () => { pendingVariables = null; collisionAreaEl.innerHTML = ''; });
+      }
+    } else if (msg.type === 'export-complete') {
+      collisionAreaEl.innerHTML = '';
+      if (msg.kind === 'variables') {
+        showStatus('Variables: added ' + msg.created + ' / updated ' + msg.updated + ' in "' + msg.collectionName + '".', 'success');
+        lastVariableCollectionId = msg.collectionId;
+        const chain = pendingVariables && pendingVariables.chainEffectsAfter;
+        pendingVariables = null;
+        post({ type: 'load-collections' });
+        if (chain) {
+          startEffectsExport(true);
+        } else if (pendingCanvasGeneration) {
+          triggerCanvasGeneration(pendingCanvasGeneration.scope);
+          pendingCanvasGeneration = null;
+        }
+      } else {
+        showStatus('Effect styles: added ' + msg.created + ' / updated ' + msg.updated + '.', 'success');
+        pendingEffects = null;
+        if (pendingCanvasGeneration) {
+          triggerCanvasGeneration(pendingCanvasGeneration.scope);
+          pendingCanvasGeneration = null;
+        }
+      }
+    } else if (msg.type === 'export-error') {
+      showStatus('Error: ' + msg.message, 'error');
+    } else if (msg.type === 'canvas-complete') {
+      showStatus('Canvas generated on the "Primitives" page.', 'success');
+    } else if (msg.type === 'canvas-error') {
+      showStatus('Canvas error: ' + msg.message, 'error');
+    } else if (msg.type === 'theme-change') {
+      refreshAllCurveEditors();
+    } else if (msg.type === 'font-families') {
+      fontFamiliesLoaded = true;
+      FontFamilyModule.setAvailableFonts(msg.families);
+    }
+  });
+
+  function refreshAllCurveEditors() {
+    allCurveEditors.forEach((editor) => { editor.resize(); editor.redraw(); });
+  }
+
+  // Figma's injected --figma-color-* variables update automatically, but the
+  // curve editors paint onto <canvas> which doesn't repaint on its own — redraw
+  // whenever the editor theme changes (relayed from code.js) or, when previewed
+  // outside Figma, whenever the OS-level color scheme flips. Also re-run on tab
+  // switches: a canvas inside a display:none panel measures 0x0 at first draw,
+  // so it needs a resize+redraw once its panel actually becomes visible.
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refreshAllCurveEditors);
+  }
+
+  // Same 0x0-canvas problem applies to <details> disclosures: a curve editor
+  // inside a collapsed advanced-settings panel needs a resize+redraw once the
+  // user actually opens it.
+  document.querySelectorAll('details.advanced').forEach((el) => {
+    el.addEventListener('toggle', () => { if (el.open) refreshAllCurveEditors(); });
+  });
+
+  post({ type: 'ui-ready' });
+
+})();
+</script>
+</body>
+</html>

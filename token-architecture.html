@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Tier Token Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; background: #f8f8f6; color: #1a1a18; padding: 40px 32px; }
+  h1 { font-size: 18px; font-weight: 500; margin-bottom: 8px; }
+  p.sub { font-size: 13px; color: #888; margin-bottom: 32px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 40px 1fr 40px 1fr; gap: 0; align-items: start; }
+  .col-header { padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; margin-bottom: 16px; text-align: center; }
+  .col-p { background: #D6E3F5; color: #0C447C; }
+  .col-s { background: #C0DD97; color: #27500A; }
+  .col-c { background: #CECBF6; color: #3C3489; }
+
+  .arrow-col { display: flex; align-items: center; justify-content: center; padding-top: 0; }
+
+  .category { margin-bottom: 24px; }
+  .cat-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #888; margin-bottom: 6px; }
+
+  .box { border-radius: 6px; padding: 10px 12px; font-size: 11px; font-family: "SF Mono", "Fira Mono", monospace; line-height: 1.9; }
+  .box-p { background: #EBF3FC; border: 1px solid #378ADD; color: #185FA5; }
+  .box-s { background: #EFF7E5; border: 1px solid #3B6D11; color: #3B6D11; }
+  .box-c { background: #F3F2FE; border: 1px solid #534AB7; color: #534AB7; }
+
+  .swatch-row { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+  .swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+  .val { color: #aaa; font-size: 10px; margin-left: 4px; }
+
+  .arrow { font-size: 20px; color: #bbb; text-align: center; }
+
+  hr { border: none; border-top: 1px dashed #ddd; margin: 0 0 20px 0; grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<h1>Three-Tier Token Architecture</h1>
+<p class="sub">Primitives → Semantic → Component</p>
+
+<div class="grid">
+  <!-- Headers -->
+  <div class="col-header col-p">Tier 1 — Primitives</div>
+  <div></div>
+  <div class="col-header col-s">Tier 2 — Semantic</div>
+  <div></div>
+  <div class="col-header col-c">Tier 3 — Component</div>
+
+  <!-- COLOR -->
+  <div class="category">
+    <div class="cat-label">Color</div>
+    <div class="box box-p">
+      <div class="swatch-row"><span class="swatch" style="background:#4A7FD4"></span>blue/500<span class="val">#4A7FD4</span></div>
+      <div class="swatch-row"><span class="swatch" style="background:#0D1E3D"></span>blue/1000<span class="val">#0D1E3D</span></div>
+      <div class="swatch-row"><span class="swatch" style="background:#E24B4A"></span>red/500<span class="val">#E24B4A</span></div>
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-s">
+      color/action/default<br>
+      color/action/text<br>
+      color/feedback/danger
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-c">
+      button/bg/default<br>
+      button/label/default<br>
+      button/bg/danger
+    </div>
+  </div>
+
+  <hr>
+
+  <!-- SPACING -->
+  <div class="category">
+    <div class="cat-label">Spacing</div>
+    <div class="box box-p">
+      spacing/200<span class="val"> 8px</span><br>
+      spacing/400<span class="val"> 16px</span>
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-s">
+      space/inline/sm<br>
+      space/stack/md
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-c">
+      button/padding/x<br>
+      card/padding/inner
+    </div>
+  </div>
+
+  <hr>
+
+  <!-- TYPOGRAPHY -->
+  <div class="category">
+    <div class="cat-label">Typography</div>
+    <div class="box box-p">
+      font-size/300<span class="val"> 14px</span><br>
+      font-size/500<span class="val"> 20px</span>
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-s">
+      type/body/md<br>
+      type/heading/sm
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-c">
+      button/label/size<br>
+      card/heading/size
+    </div>
+  </div>
+
+  <hr>
+
+  <!-- RADIUS -->
+  <div class="category">
+    <div class="cat-label">Radius</div>
+    <div class="box box-p">
+      radius/200<span class="val"> 4px</span>
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-s">
+      shape/interactive/sm
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-c">
+      button/radius
+    </div>
+  </div>
+
+  <hr>
+
+  <!-- ELEVATION -->
+  <div class="category">
+    <div class="cat-label">Elevation</div>
+    <div class="box box-p">
+      elevation/2<span class="val"> 0 4px 8px…</span>
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-s">
+      shadow/overlay/sm
+    </div>
+  </div>
+  <div class="arrow-col"><div class="arrow">→</div></div>
+  <div class="category">
+    <div class="cat-label">&nbsp;</div>
+    <div class="box box-c">
+      card/shadow/default
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
