@@ -535,6 +535,8 @@
         </div>
       </section>
 
+      <div class="note">Curious what this looks like in practice? Hit <strong>Export to Figma</strong> &mdash; the default settings will generate a complete set of primitive tokens right away.</div>
+
     </div>
 
     <!-- ===================== COLOR ===================== -->
@@ -1209,7 +1211,9 @@
       // Keep the footer's export scope in sync with whichever tab the user is
       // looking at; they can still override it manually (e.g. pick "All").
       const scopeOption = document.getElementById('exportScopeSelect');
-      if (scopeOption && [...scopeOption.options].some((o) => o.value === btn.dataset.tab)) {
+      if (btn.dataset.tab === 'guide') {
+        if (scopeOption) scopeOption.value = 'all';
+      } else if (scopeOption && [...scopeOption.options].some((o) => o.value === btn.dataset.tab)) {
         scopeOption.value = btn.dataset.tab;
       }
     });
